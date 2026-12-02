@@ -106,6 +106,12 @@ def search(browser, name: str, lattes_id: str) -> str:
     box.click()
     box.press_sequentially(name, delay=random.randint(80, 160))
     pause(0.4, 1.0)
+    # The form searches only doctors by default; candidates are often master's or PhD students,
+    # so "Demais pesquisadores" (masters, graduates, students) is ticked too.
+    others = page.locator("#buscarDemais")
+    if others.count() and not others.is_checked():
+        others.check()
+        pause(0.3, 0.8)
     # The results are a new page that can take a few seconds: wait for it, not a fixed pause.
     with page.expect_navigation(wait_until="domcontentloaded"):
         page.locator("#botaoBuscaFiltros").first.click()
