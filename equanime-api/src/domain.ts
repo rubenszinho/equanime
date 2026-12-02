@@ -26,11 +26,11 @@ export const RESULT_LABELS = {
 
 export type ParticipantKind = "candidate" | "advisor" | "reviewer";
 export type ReviewerRole = "titular" | "suplente";
-// needs_upload: no automatic source could read the CV (a captcha challenge, no institutional access);
-// the user can send the Lattes XML and reprocess.
-export type CollectionStatus = "pending" | "complete" | "partial" | "failed" | "needs_upload";
+// unavailable: no source could read the CV this time (CNPq failed or asked for a human check, the
+// search missed it); running the analysis again usually reads it. Older rows say needs_upload.
+export type CollectionStatus = "pending" | "complete" | "partial" | "failed" | "unavailable";
 // public_page: CNPq's CV page, opened through Busca Textual and parsed by the collector.
-export type CurriculumSource = "fixture" | "upload" | "institutional_xml" | "public_page";
+export type CurriculumSource = "fixture" | "institutional_xml" | "public_page";
 export type AnalysisType = "academic" | "selection";
 
 export type CurriculumWarning = { code: string; message: string };

@@ -4,7 +4,7 @@ the result, "Abrir Currículo".
 CNPq's search runs an invisible reCAPTCHA that scores the session and hands the CV link
 its token; for a normal visit no challenge appears. If one ever does (a checkbox or
 image challenge, or the captcha page), the collection stops with `captcha_required` and
-the API asks the user for the XML. Equânime never solves or fakes a captcha.
+the API marks the person to analyse again later. Equânime never solves or fakes a captcha.
 
 One browser per CV, one CV at a time (the job queue), with pauses between steps.
 """
@@ -42,7 +42,7 @@ def challenged(page) -> bool:
 
 def stop_if_challenged(page) -> None:
     if challenged(page):
-        raise SourceError("captcha_required", "O site do CNPq pediu captcha. Envie o XML do currículo.")
+        raise SourceError("captcha_required", "O site do CNPq pediu uma verificação humana. Analise de novo em alguns minutos.")
 
 
 def tokens(name: str) -> set[str]:
@@ -125,7 +125,7 @@ def search(browser, name: str, lattes_id: str) -> str:
     if "Stale file handle" in text or (count == 0 and reported and int(reported.group(1)) > 0):
         raise Faulty()
     if count == 0:
-        raise SourceError("not_found", f"A busca do CNPq não encontrou currículos para o nome {name}.")
+        raise SourceError("not_found", f"A busca do CNPq não encontrou currículos para o nome {name}. Confira o nome e analise de novo.")
     for index in by_likeness(name, results.all_inner_texts())[:MAX_OPENED]:
         results.nth(index).click()
         opener = page.locator("#idbtnabrircurriculo")
@@ -149,5 +149,5 @@ def search(browser, name: str, lattes_id: str) -> str:
         pause()
     raise SourceError(
         "not_found",
-        f"A busca do CNPq por {name} não trouxe o currículo {lattes_id} entre os {min(count, MAX_OPENED)} primeiros resultados.",
+        f"A busca do CNPq por {name} não trouxe o currículo {lattes_id} entre os {min(count, MAX_OPENED)} primeiros resultados. Confira se esse endereço Lattes é dessa pessoa e analise de novo.",
     )

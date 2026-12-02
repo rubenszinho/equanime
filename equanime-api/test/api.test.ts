@@ -34,7 +34,7 @@ describe("analysis API", () => {
 		expect(spec.paths["/analises/{analysis_id}/relatorio.pdf"]).toBeTruthy();
 		expect(spec.info.description).toContain("POST /analises");
 		expect(spec.paths["/analises/{analysis_id}/reprocessar"]).toBeTruthy();
-		expect(spec.paths["/curriculos"]).toBeTruthy();
+		expect(spec.paths["/curriculos"]).toBeUndefined();
 		expect(spec.paths["/documentos"]).toBeTruthy();
 	});
 
@@ -82,55 +82,38 @@ describe("analysis API", () => {
 		expect((await post({ ...academic, work_title: "Outro título" }, { "idempotency-key": "same-board" })).status).toBe(409);
 	});
 
-	it("marks an unreadable CV for upload, then resolves it after the XML is sent", async () => {
+	it("marks a CV no source could read as inconclusive, never as no conflict, and suggests running it again", async () => {
 		const board = {
 			candidate: academic.candidate,
 			advisor: academic.advisor,
-			// Nobody the candidate's CV names: only the reviewer's own CV can show a conflict.
 			reviewers: [{ name: "Rita Gomes", lattes_url: "http://lattes.cnpq.br/9999999999999999", role: "titular" }],
 		};
 		const created = await (await post(board)).json<{ analysis_id: string }>();
 		await runAnalysis(env, created.analysis_id);
-		type View = { status: string; needs_upload: boolean; web_url: string; reviewers: Array<{ status: string; reviewer: { collection_status: string } }> };
-		const before = await (await SELF.fetch(`https://equanime.test/analises/${created.analysis_id}`)).json<View>();
-		expect(before.status).toBe("completed_with_warnings");
-		expect(before.needs_upload).toBe(true);
-		expect(before.web_url).toBe(`https://equanime.test/analises/${created.analysis_id}`);
-		expect(before.reviewers[0]).toMatchObject({ status: "inconclusive", reviewer: { collection_status: "needs_upload" } });
-
-		const form = new FormData();
-		form.set("file", new File([latin1(sample.replace('NUMERO-IDENTIFICADOR="3333333333333333"', 'NUMERO-IDENTIFICADOR="9999999999999999"'))], "curriculo.xml", { type: "text/xml" }));
-		const uploaded = await SELF.fetch("https://equanime.test/curriculos", { method: "POST", body: form });
-		expect(uploaded.status).toBe(201);
-		const upload = await uploaded.json<{ curriculum_ref: string; lattes_id: string; publications: number }>();
-		expect(upload).toMatchObject({ lattes_id: "9999999999999999", publications: 2 });
-
-		const wrong = new FormData();
-		wrong.set("file", new File(["<html/>"], "x.xml"));
-		expect((await SELF.fetch("https://equanime.test/curriculos", { method: "POST", body: wrong })).status).toBe(400);
-
-		const again = await SELF.fetch(`https://equanime.test/analises/${created.analysis_id}/reprocessar`, {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ curriculum_refs: [upload.curriculum_ref] }),
-		});
-		expect(again.status).toBe(202);
-		await runAnalysis(env, created.analysis_id);
-		const after = await (await SELF.fetch(`https://equanime.test/analises/${created.analysis_id}`)).json<View & { reviewers: Array<{ checks: Record<string, { detected: boolean }> }> }>();
-		expect(after.needs_upload).toBe(false);
-		expect(after.reviewers[0]?.status).toBe("potential_conflict");
-		expect(after.reviewers[0]?.checks.coauthorship.detected).toBe(true);
-		expect(after.reviewers[0]?.checks.recent_advisor_relationship.detected).toBe(true);
+		type View = { status: string; needs_retry: boolean; web_url: string; assistant_summary: string; reviewers: Array<{ status: string; reviewer: { collection_status: string } }> };
+		const view = await (await SELF.fetch(`https://equanime.test/analises/${created.analysis_id}`)).json<View>();
+		expect(view.status).toBe("completed_with_warnings");
+		expect(view.needs_retry).toBe(true);
+		expect(view.web_url).toBe(`https://equanime.test/analises/${created.analysis_id}`);
+		expect(view.reviewers[0]).toMatchObject({ status: "inconclusive", reviewer: { collection_status: "unavailable" } });
+		expect(JSON.stringify(view)).not.toMatch(/XML/);
 	});
 
-	it("never fails an analysis because the collector is down", async () => {
+	it("never fails an analysis because the collector is down, and reads it all when run again", async () => {
 		const created = await (await post(academic)).json<{ analysis_id: string }>();
 		const down = { ...env, COLLECTOR_MODE: "http", COLLECTOR_URL: "http://127.0.0.1:9", COLLECTOR_TOKEN: "token" } as CloudflareBindings;
 		await runAnalysis(down, created.analysis_id);
-		const result = await (await SELF.fetch(`https://equanime.test/analises/${created.analysis_id}`)).json<{ status: string; needs_upload: boolean; summary: { inconclusive: number } }>();
+		type View = { status: string; needs_retry: boolean; summary: { inconclusive: number } };
+		const result = await (await SELF.fetch(`https://equanime.test/analises/${created.analysis_id}`)).json<View>();
 		expect(result.status).toBe("completed_with_warnings");
-		expect(result.needs_upload).toBe(true);
+		expect(result.needs_retry).toBe(true);
 		expect(result.summary.inconclusive).toBe(4);
+		// Run again (no body needed) once the collector is back.
+		expect((await SELF.fetch(`https://equanime.test/analises/${created.analysis_id}/reprocessar`, { method: "POST" })).status).toBe(202);
+		await runAnalysis(env, created.analysis_id);
+		const after = await (await SELF.fetch(`https://equanime.test/analises/${created.analysis_id}`)).json<View>();
+		expect(after.status).toBe("completed");
+		expect(after.needs_retry).toBe(false);
 	});
 
 	it("keeps each caller's analyses to themselves", async () => {

@@ -84,7 +84,7 @@ export default function AnalysisView({ analysisId }: { analysisId: string }) {
 			{analysis.status === "failed" ? (
 				<section className="sheet panel">
 					<p>{view.failed}</p>
-					<Reprocess analysisId={analysisId} refs={[]} label={view.retry} onDone={restart} />
+					<Reprocess analysisId={analysisId} label={view.retry} onDone={restart} />
 				</section>
 			) : null}
 
@@ -98,7 +98,7 @@ export default function AnalysisView({ analysisId }: { analysisId: string }) {
 				</section>
 			) : null}
 
-			{done && analysis.needs_upload ? <Uploads analysis={analysis} onDone={restart} /> : null}
+			{done && analysis.needs_retry ? <Unread analysis={analysis} onDone={restart} /> : null}
 
 			{done && analysis.reviewers.length > 0 ? reviewersByRole.map(([role, group]) => group.length === 0 ? null : (
 				<section key={role} className="group">
@@ -223,78 +223,33 @@ function EvidenceItem({ item }: { item: Evidence }) {
 	);
 }
 
-type Sent = { ref: string; name: string | null; publications: number };
-
-function Uploads({ analysis, onDone }: { analysis: AnalysisResponse; onDone(): void }) {
+// Who could not be read this time, with the reason, and one button to run the analysis again.
+function Unread({ analysis, onDone }: { analysis: AnalysisResponse; onDone(): void }) {
 	const people: Participant[] = [analysis.candidate, ...(analysis.advisor ? [analysis.advisor] : []), ...analysis.reviewers.map((item) => item.reviewer)]
-		.filter((person) => person.collection_status === "needs_upload");
-	const [sent, setSent] = useState<Record<string, Sent>>({});
-	const [errors, setErrors] = useState<Record<string, string>>({});
-	const [busy, setBusy] = useState("");
-
-	async function send(person: Participant, file: File | undefined) {
-		if (!file) return;
-		const key = person.lattes_url;
-		setBusy(key);
-		const body = new FormData();
-		body.set("file", file);
-		const reply = await api<{ curriculum_ref: string; lattes_id: string; name: string | null; publications: number }>("/curriculos", { method: "POST", body });
-		setBusy("");
-		if (!reply.ok) {
-			setErrors({ ...errors, [key]: reply.message || view.upload.error });
-			return;
-		}
-		if (reply.body.lattes_id !== lattesId(person.lattes_url)) {
-			setErrors({ ...errors, [key]: `Este XML é do currículo ${reply.body.lattes_id}, não de ${person.name}.` });
-			return;
-		}
-		setErrors({ ...errors, [key]: "" });
-		setSent({ ...sent, [key]: { ref: reply.body.curriculum_ref, name: reply.body.name, publications: reply.body.publications } });
-	}
-
-	const refs = Object.values(sent).map((item) => item.ref);
+		.filter((person) => person.collection_status === "unavailable");
 	return (
-		<section className="sheet panel uploads">
-			<h2>{view.upload.title}</h2>
-			<p className="soft">{view.upload.lead}</p>
+		<section className="sheet panel unread">
+			<h2>{view.unread.title}</h2>
+			<p className="soft">{view.unread.lead}</p>
 			<ul>
-				{people.map((person) => {
-					const key = person.lattes_url;
-					const done = sent[key];
-					return (
-						<li key={key}>
-							<div>
-								<strong>{person.name}</strong>
-								<p className="soft small">{person.collection_message}</p>
-								{done ? <p className="small t-ok" role="status">{view.upload.sent(done.name, done.publications)}</p> : null}
-								{errors[key] ? <p className="small error" role="alert">{errors[key]}</p> : null}
-							</div>
-							<div className="upload-actions">
-								<a className="btn btn--quiet btn--small" href={person.lattes_url} target="_blank" rel="noopener">{view.upload.open}</a>
-								<label className="btn btn--quiet btn--small file" aria-busy={busy === key}>
-									{view.upload.choose}
-									<input type="file" accept=".xml,.zip,text/xml,application/zip" aria-label={`XML do currículo de ${person.name}`} onChange={(event) => void send(person, event.target.files?.[0])} />
-								</label>
-							</div>
-						</li>
-					);
-				})}
+				{people.map((person) => (
+					<li key={person.lattes_url}>
+						<strong>{person.name}</strong>
+						<p className="soft small">{person.collection_message}</p>
+					</li>
+				))}
 			</ul>
-			<Reprocess analysisId={analysis.analysis_id} refs={refs} label={view.upload.reprocess} disabled={refs.length === 0} onDone={onDone} />
+			<Reprocess analysisId={analysis.analysis_id} label={view.unread.retry} onDone={onDone} />
 		</section>
 	);
 }
 
-function Reprocess({ analysisId, refs, label, disabled = false, onDone }: { analysisId: string; refs: string[]; label: string; disabled?: boolean; onDone(): void }) {
+function Reprocess({ analysisId, label, onDone }: { analysisId: string; label: string; onDone(): void }) {
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	async function go() {
 		setBusy(true);
-		const reply = await api(`/analises/${analysisId}/reprocessar`, {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ curriculum_refs: refs }),
-		});
+		const reply = await api(`/analises/${analysisId}/reprocessar`, { method: "POST" });
 		setBusy(false);
 		if (!reply.ok) {
 			setError(reply.message);
@@ -304,7 +259,7 @@ function Reprocess({ analysisId, refs, label, disabled = false, onDone }: { anal
 	}
 	return (
 		<p className="reprocess">
-			<button type="button" className="btn btn--primary" disabled={disabled || busy} aria-busy={busy} onClick={() => void go()}>{busy ? view.upload.reprocessing : label}</button>
+			<button type="button" className="btn btn--primary" disabled={busy} aria-busy={busy} onClick={() => void go()}>{busy ? view.unread.retrying : label}</button>
 			{error ? <span className="error" role="alert">{error}</span> : null}
 		</p>
 	);

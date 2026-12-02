@@ -20,14 +20,14 @@ export default defineConfig({
 								return new Response("Banca: Rita (titular)", { headers: { "content-type": "text/plain", "content-disposition": "attachment; filename*=UTF-8''edital%20banca.txt" } });
 							if (url.pathname.startsWith("/documentos/")) return Response.json({ message: "Documento não encontrado." }, { status: 404 });
 							if (url.pathname === "/analises/missing") return Response.json({ message: "Análise não encontrada." }, { status: 404 });
-							if (url.pathname.endsWith("/reprocessar") && JSON.stringify(await request.json()) !== '{"curriculum_refs":["ref-1"]}') return Response.json({ message: "Corpo inesperado." }, { status: 400 });
+							if (url.pathname.endsWith("/reprocessar") && request.method !== "POST") return Response.json({ message: "Método inesperado." }, { status: 405 });
 							return Response.json({
 								analysis_id: "a1", type: "academic", status: "completed_with_warnings", message: "Concluída.", assistant_summary: "Um possível conflito.",
 								candidate: { name: "João", lattes_url: "", collection_status: "complete", collection_message: null },
 								advisor: null, summary: { reviewers_analyzed: 1, without_identified_conflict: 0, potential_conflict: 0, inconclusive: 1 },
-								reviewers: [{ reviewer: { name: "Rita", role: "titular", lattes_url: "", collection_status: "needs_upload", collection_message: null, detected_name: null }, status_label: "ANÁLISE INCONCLUSIVA",
+								reviewers: [{ reviewer: { name: "Rita", role: "titular", lattes_url: "", collection_status: "unavailable", collection_message: "O site do CNPq pediu uma verificação humana. Analise de novo em alguns minutos.", detected_name: null }, status_label: "ANÁLISE INCONCLUSIVA",
 									checks: { coauthorship: { detected: false, inconclusive: true, result: "Currículo não lido." }, recent_advisor_relationship: { detected: false, inconclusive: false, result: "", applicable: false }, joint_research_projects: { detected: false, inconclusive: true, result: "Currículo não lido." } } }],
-								limitations: ["Currículo de Rita não lido."], needs_upload: true, web_url: "https://equanime.test/analises/a1", report_url: "/analises/a1/relatorio.pdf",
+								limitations: ["Currículo de Rita não lido."], needs_retry: true, web_url: "https://equanime.test/analises/a1", report_url: "/analises/a1/relatorio.pdf",
 							});
 						},
 					},

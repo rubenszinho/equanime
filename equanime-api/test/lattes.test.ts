@@ -8,7 +8,7 @@ import { renderReport } from "../src/pdf";
 import { latin1 } from "./helpers";
 
 
-const input = { name: "Carlos Pereira", lattesUrl: "http://lattes.cnpq.br/3333333333333333", consultedAt: "2026-10-30T12:00:00.000Z", source: "upload" as const };
+const input = { name: "Carlos Pereira", lattesUrl: "http://lattes.cnpq.br/3333333333333333", consultedAt: "2026-10-30T12:00:00.000Z", source: "institutional_xml" as const };
 
 describe("Lattes XML", () => {
 	it("decodes ISO-8859-1 and ZIP exports", () => {

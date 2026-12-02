@@ -12,9 +12,9 @@
 	},
 	"9999999999999999": {
 		"detected_name": null,
-		"collection_status": "needs_upload",
+		"collection_status": "unavailable",
 		"error_type": "captcha_required",
-		"error_message": "A Plataforma Lattes pediu uma verificação humana. Envie o XML do currículo para concluir."
+		"error_message": "O site do CNPq pediu uma verificação humana. Analise de novo em alguns minutos."
 	},
 	"1111111111111111": {
 		"publications": [{

@@ -4,7 +4,7 @@ import { callApi } from "../../lib/session";
 export const prerender = false;
 
 // Only the API's own routes go through; the browser never reaches other paths.
-const allowed = /^(analises(\/[0-9a-z-]+(\/(relatorio\.pdf|reprocessar))?)?|curriculos|admin\/(usuarios|creditos))$/;
+const allowed = /^(analises(\/[0-9a-z-]+(\/(relatorio\.pdf|reprocessar))?)?|documentos|admin\/(usuarios|creditos))$/;
 // What the browser may tell the API; identity comes only from the session cookie.
 const passed = ["content-type", "accept", "idempotency-key"];
 

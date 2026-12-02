@@ -1,10 +1,10 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { owns, type Actor } from "../auth";
 import { parseLattes, canonicalJson, deterministicId, sha256 } from "../normalize";
-import { attachUpload, countRecent, findByIdempotency, getAnalysis, getUpload, insertAnalysis, insertParticipant, listByActor, listParticipants, resetAnalysis } from "../repository";
+import { countRecent, findByIdempotency, getAnalysis, insertAnalysis, insertParticipant, listByActor, resetAnalysis } from "../repository";
 import { runAnalysis } from "../pipeline";
 import { presentAnalysis } from "../present";
-import { AnalysisListSchema, AnalysisSchema, CreateAnalysisSchema, ErrorSchema, ReprocessSchema, type CreateAnalysisInput } from "../schemas";
+import { AnalysisListSchema, AnalysisSchema, CreateAnalysisSchema, ErrorSchema, type CreateAnalysisInput } from "../schemas";
 import { logError, logInfo } from "../log";
 import { balance, charge, payerFor, refundAnalysis } from "../accounts";
 import { expiresAt } from "../retention";
@@ -82,14 +82,12 @@ const reprocessRouteDef = createRoute({
 	path: "/analises/{analysis_id}/reprocessar",
 	tags: ["Análises"],
 	summary: "Executa novamente uma análise concluída",
-	description: "Use quando a análise terminou com needs_upload e o usuário enviou os currículos que faltavam, ou quando a coleta falhou temporariamente. Os mesmos participantes são coletados e analisados de novo. Depois, consulte GET /analises/{analysis_id} como na primeira execução.",
+	description: "Use quando a análise terminou com needs_retry (algum currículo não pôde ser lido) ou falhou. Os mesmos participantes são coletados e analisados de novo, sem custo. Depois, consulte GET /analises/{analysis_id} como na primeira execução.",
 	request: {
 		params: z.object({ analysis_id: z.string().openapi({ description: "Identificador retornado por POST /analises." }) }),
-		body: { content: { "application/json": { schema: ReprocessSchema } }, required: false },
 	},
 	responses: {
 		202: { description: "A análise voltou para pending.", content: { "application/json": { schema: AnalysisSchema } } },
-		400: { description: "Um currículo enviado não pertence a nenhum participante.", content: { "application/json": { schema: ErrorSchema } } },
 		404: { description: "Análise não encontrada.", content: { "application/json": { schema: ErrorSchema } } },
 		409: { description: "A análise ainda está em andamento.", content: { "application/json": { schema: ErrorSchema } } },
 	},
@@ -126,13 +124,6 @@ analysisRoutes.openapi(createRouteDef, async (c) => {
 	const invalid = parsed.find((item) => !item.lattes.ok);
 	if (invalid) return c.json({ status: "error" as const, error_type: "invalid_lattes_url", message: `URL Lattes inválida para ${invalid.person.name}.` }, 400);
 	const ids = parsed.map((item) => ("id" in item.lattes ? item.lattes.id : ""));
-	// An uploaded CV must belong to the caller and to the person it is given for.
-	for (const [index, { person }] of parsed.entries()) {
-		if (!person.curriculum_ref) continue;
-		const upload = await getUpload(c.env.DB, person.curriculum_ref);
-		if (!upload || !owns(actor, upload.actor)) return c.json({ status: "error" as const, error_type: "curriculum_not_found", message: `Currículo enviado não encontrado para ${person.name}.` }, 400);
-		if (upload.lattes_id !== ids[index]) return c.json({ status: "error" as const, error_type: "curriculum_mismatch", message: `O XML enviado para ${person.name} é de outro currículo Lattes (${upload.lattes_id}).` }, 400);
-	}
 	const candidateId = ids[0];
 	const reviewerIds = ids.slice(body.advisor ? 2 : 1);
 	if (reviewerIds.includes(candidateId)) return c.json({ status: "error" as const, error_type: "candidate_is_reviewer", message: "O candidato não pode ser incluído como membro da própria banca." }, 400);
@@ -194,7 +185,7 @@ async function register(env: CloudflareBindings, actor: Actor, id: string, idemp
 		await insertParticipant(env.DB, {
 			id: crypto.randomUUID(), analysis_id: id, kind: row.kind, reviewer_role: row.role, requested_name: row.person.name,
 			detected_name: null, lattes_url: row.person.lattes_url, lattes_id: lattes.ok ? lattes.id : "", collection_status: "pending",
-			collection_error: null, consulted_at: null, snapshot_key: null, upload_id: row.person.curriculum_ref ?? null, warnings: [],
+			collection_error: null, consulted_at: null, snapshot_key: null, upload_id: null, warnings: [],
 		});
 	}
 	logInfo("analysis_created", { analysis_id: id, type, curricula_requested: rows.length });
@@ -252,17 +243,8 @@ analysisRoutes.openapi(reprocessRouteDef, async (c) => {
 	if (!["completed", "completed_with_warnings", "failed"].includes(analysis.status)) {
 		return c.json({ status: "error" as const, error_type: "analysis_running", message: "A análise ainda está em andamento." }, 409);
 	}
-	const body = c.req.valid("json") ?? { curriculum_refs: [] };
-	const participants = await listParticipants(c.env.DB, id);
-	for (const ref of body.curriculum_refs ?? []) {
-		const upload = await getUpload(c.env.DB, ref);
-		if (!upload || !owns(actor, upload.actor)) return c.json({ status: "error" as const, error_type: "curriculum_not_found", message: "Currículo enviado não encontrado." }, 400);
-		const matches = participants.filter((item) => item.lattes_id === upload.lattes_id);
-		if (matches.length === 0) return c.json({ status: "error" as const, error_type: "curriculum_mismatch", message: `O currículo ${upload.lattes_id} não é de nenhum participante desta banca.` }, 400);
-		for (const participant of matches) await attachUpload(c.env.DB, participant.id, upload.id);
-	}
 	await resetAnalysis(c.env.DB, id, new Date().toISOString());
-	logInfo("analysis_reprocessed", { analysis_id: id, uploads: body.curriculum_refs?.length ?? 0 });
+	logInfo("analysis_reprocessed", { analysis_id: id });
 	await start(c.env, (promise) => c.executionCtx.waitUntil(promise), id, `${id}-${Date.now()}`);
 	const current = await presentAnalysis(c.env, id);
 	if (!current) return c.json(notFound, 404);

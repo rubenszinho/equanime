@@ -1,7 +1,7 @@
 # Equânime web
 
 The PT-BR site at `equanime.rubrion.ai`: landing page, board form, analysis page
-(progress, verdicts, evidence, CV uploads, PDF). Astro with React islands on a
+(progress, verdicts, evidence, PDF, running an analysis again). Astro with React islands on a
 Cloudflare Worker; `/api/*` is proxied to `equanime-api` through a service binding,
 so the browser never talks to the API across origins. The floating assistant
 (`components/Assistant.tsx`, Beholder) talks to `equanime-agent` through `/api/agent/*`;

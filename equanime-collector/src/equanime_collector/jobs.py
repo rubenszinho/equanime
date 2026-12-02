@@ -70,11 +70,11 @@ def collect(name: str, lattes_url: str) -> tuple[str, dict]:
 def collect_from(source: str, name: str, lattes_url: str, lattes_id: str) -> dict:
     if source == "fixture":
         curriculum = fixture_curriculum(name, lattes_url)
-        if curriculum.collection_status in {"failed", "needs_upload"}:
+        if curriculum.collection_status in {"failed", "unavailable"}:
             raise SourceError(curriculum.error_type or "not_found", curriculum.error_message or "Currículo indisponível.")
         return {"curriculum": curriculum.as_dict()}
     if source == "cnpq":
-        # The API parses the XML with the same code it uses for uploads.
+        # The API parses the XML itself (src/lattes.ts).
         return {"xml_base64": base64.b64encode(fetch_zip(lattes_id)).decode()}
     if source == "busca":
         html = fetch_cv_page(name, lattes_id)

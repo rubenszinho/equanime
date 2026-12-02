@@ -7,7 +7,7 @@ Same owner and habits as rubry-monorepo:
 - Secrets never printed; stdin only; copied to Infisical.
 - Never solve, fake or route around a captcha challenge. The collector's `busca` source opens CVs the
   way a person does (CNPq's search, whose invisible reCAPTCHA issues the CV link's token); if a
-  challenge ever shows, it stops and the person sends the XML. Never open a CV URL directly (it shows
+  challenge ever shows, it stops and the person runs the analysis again later (no XML uploads since 2026-12-02). Never open a CV URL directly (it shows
   the checkbox) and never add stealth or solver tooling.
 - Answer in the language the owner writes in. The product UI and API texts are PT-BR.
 - Strings in `equanime-web-client/src/data/copy.ts`; OpenAPI descriptions are written for an LLM to act on.

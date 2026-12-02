@@ -76,7 +76,7 @@ async function identify(env: CloudflareBindings, request: { bearer?: string; per
 	return null;
 }
 
-// Analyses and uploads belong to whoever created them.
+// Analyses and documents belong to whoever created them.
 export function owns(actor: Actor, owner: string): boolean {
 	return actor.kind === "development" || actor.id === owner;
 }

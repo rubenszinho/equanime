@@ -62,7 +62,7 @@ describe("the HTTP collector", () => {
 		expect(result).toEqual({ done: true, curriculum: candidate });
 	});
 
-	it("turns a captcha into an error the pipeline sends to upload", async () => {
+	it("turns a captcha into an error the pipeline marks to run again", async () => {
 		vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ status: "failed", error: { type: "captcha_required", message: "O site do CNPq pediu captcha." } }));
 		const result = await httpProvider("https://collector.test", "t").status("job");
 		expect(result).toEqual({ done: true, error: { type: "captcha_required", message: "O site do CNPq pediu captcha." } });

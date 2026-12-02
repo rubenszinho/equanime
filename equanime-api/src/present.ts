@@ -7,11 +7,14 @@ import { expiresAt } from "./retention";
 
 const TERMINAL = new Set(["completed", "completed_with_warnings", "failed"]);
 
+// Rows from before XML uploads were removed say needs_upload: the same as unavailable now.
+const collectionStatus = (status: string) => (status === "needs_upload" ? "unavailable" : status);
+
 function person(participant: ParticipantRow) {
 	return {
 		name: participant.requested_name,
 		lattes_url: participant.lattes_url,
-		collection_status: participant.collection_status,
+		collection_status: collectionStatus(participant.collection_status),
 		collection_message: participant.collection_error,
 	};
 }
@@ -32,7 +35,7 @@ export async function presentAnalysis(env: CloudflareBindings, id: string) {
 				detected_name: participant.detected_name,
 				role: (participant.reviewer_role ?? "titular") as ReviewerRole,
 				lattes_url: participant.lattes_url,
-				collection_status: participant.collection_status,
+				collection_status: collectionStatus(participant.collection_status),
 				collection_message: participant.collection_error,
 			},
 			status: (result?.status ?? "inconclusive") as ResultStatus,
@@ -54,7 +57,7 @@ export async function presentAnalysis(env: CloudflareBindings, id: string) {
 		summary: analysis.summary_json ? JSON.parse(analysis.summary_json) : null,
 		reviewers: terminal ? reviewers : [],
 		limitations: analysis.limitations,
-		needs_upload: terminal && participants.some((item) => item.collection_status === "needs_upload"),
+		needs_retry: terminal && participants.some((item) => collectionStatus(item.collection_status) === "unavailable"),
 		web_url: web ? `${web}/analises/${analysis.id}` : null,
 		report_url: analysis.report_key ? `/analises/${analysis.id}/relatorio.pdf` : null,
 		created_at: analysis.created_at,

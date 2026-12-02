@@ -7,7 +7,7 @@ export type CollectionInput = { name: string; lattesUrl: string; lattesId: strin
 
 // A finished collection carries either a parsed CV (fixtures, or CNPq's public CV page read
 // by the collector) or the Lattes XML (the institutional extractor), which the API parses
-// with the same code as uploads.
+// with its own parser (src/lattes.ts).
 export type CollectionResult =
 	| { done: false }
 	| { done: true; curriculum: Curriculum }
@@ -93,17 +93,17 @@ export function httpProvider(baseUrl: string, token: string, access?: { id: stri
 	};
 }
 
-export type CollectorMode = "fixture" | "http" | "upload";
+export type CollectorMode = "fixture" | "http" | "none";
 
 export function collectorMode(env: CloudflareBindings): CollectorMode {
 	const mode = envString(env, "COLLECTOR_MODE");
-	return mode === "fixture" || mode === "http" ? mode : "upload";
+	return mode === "fixture" || mode === "http" ? mode : "none";
 }
 
 export function providerFor(env: CloudflareBindings): CollectorProvider | null {
 	const mode = collectorMode(env);
 	if (mode === "fixture") return fixtureProvider();
-	if (mode === "upload") return null;
+	if (mode === "none") return null;
 	if (!env.COLLECTOR_TOKEN) throw new Error("collector_token_missing");
 	const accessId = envString(env, "COLLECTOR_ACCESS_ID");
 	const access = accessId && env.COLLECTOR_ACCESS_SECRET ? { id: accessId, secret: env.COLLECTOR_ACCESS_SECRET } : undefined;

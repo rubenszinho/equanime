@@ -36,7 +36,7 @@ describe("consultar_analise", () => {
 	it("keeps what the service decided and what is missing", async () => {
 		const result = await asPerson("ana@usp.br", () => run(consultarAnalise, { analise: "a1" }));
 		expect(result.sintese).toBe("Um possível conflito.");
-		expect(result.curriculos_para_enviar).toEqual([{ nome: "Rita", lattes: "" }]);
+		expect(result.curriculos_nao_lidos).toEqual([{ nome: "Rita", lattes: "", motivo: "O site do CNPq pediu uma verificação humana. Analise de novo em alguns minutos." }]);
 		expect(result.avaliadores).toEqual([{ nome: "Rita", papel: "titular", resultado: "ANÁLISE INCONCLUSIVA", regras: [
 			{ regra: "Coautoria", resultado: "Currículo não lido." },
 			{ regra: "Projetos de pesquisa em conjunto", resultado: "Currículo não lido." },
@@ -44,8 +44,8 @@ describe("consultar_analise", () => {
 		expect(result.pdf).toBe("https://equanime.test/api/analises/a1/relatorio.pdf");
 	});
 
-	it("reprocesses with the CVs attached in the chat", async () => {
-		const result = await asPerson("ana@usp.br", () => run(reprocessarAnalise, { analise: "a1", curriculos: ["ref-1"] }));
+	it("runs an analysis again", async () => {
+		const result = await asPerson("ana@usp.br", () => run(reprocessarAnalise, { analise: "a1" }));
 		expect(result.analise).toBe("a1");
 	});
 

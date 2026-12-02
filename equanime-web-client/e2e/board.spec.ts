@@ -28,7 +28,7 @@ function analysis(overrides: Record<string, unknown>) {
 			},
 		}],
 		limitations: ["O resultado indica apenas o que foi identificado nas fontes consultadas."],
-		needs_upload: false,
+		needs_retry: false,
 		report_url: "/analises/play-1/relatorio.pdf",
 		created_at: "2026-10-30T12:00:00Z",
 		...overrides,
@@ -61,13 +61,13 @@ test("a selection board goes from the form to its report", async ({ page }) => {
 	await expect(page.getByRole("link", { name: "Abrir o relatório em PDF" })).toHaveAttribute("href", "/api/analises/play-1/relatorio.pdf");
 });
 
-test("a CV that could not be read is uploaded and the board reprocessed", async ({ page }) => {
+test("a CV that could not be read is shown with its reason, and the board runs again", async ({ page }) => {
 	const pending = analysis({
 		status: "completed_with_warnings",
-		needs_upload: true,
+		needs_retry: true,
 		summary: { reviewers_analyzed: 1, without_identified_conflict: 0, potential_conflict: 0, inconclusive: 1 },
 		reviewers: [{
-			reviewer: { ...person("Rita Gomes", "9999999999999999", "needs_upload", "A Plataforma Lattes pediu uma verificação humana."), detected_name: null, role: "titular" },
+			reviewer: { ...person("Rita Gomes", "9999999999999999", "unavailable", "O site do CNPq pediu uma verificação humana. Analise de novo em alguns minutos."), detected_name: null, role: "titular" },
 			status: "inconclusive",
 			status_label: "ANÁLISE INCONCLUSIVA",
 			checks: {
@@ -77,18 +77,17 @@ test("a CV that could not be read is uploaded and the board reprocessed", async 
 			},
 		}],
 	});
-	let reprocessed: unknown = null;
+	let reprocessed = false;
 	await page.route("**/api/analises/play-1", (route) => route.fulfill({ json: reprocessed ? analysis({}) : pending }));
-	await page.route("**/api/curriculos", (route) => route.fulfill({ status: 201, json: { curriculum_ref: "up-1", lattes_id: "9999999999999999", name: "Rita Gomes", updated_at: null, publications: 12, projects: 2, advising: 0 } }));
 	await page.route("**/api/analises/play-1/reprocessar", (route) => {
-		reprocessed = route.request().postDataJSON();
+		reprocessed = true;
 		return route.fulfill({ status: 202, json: analysis({ status: "pending" }) });
 	});
 	await page.goto("/analises/play-1");
-	await expect(page.getByRole("heading", { name: "Currículos para enviar" })).toBeVisible();
-	await page.getByLabel("XML do currículo de Rita Gomes").setInputFiles({ name: "curriculo.zip", mimeType: "application/zip", buffer: Buffer.from("PK") });
-	await expect(page.getByText("Recebido: Rita Gomes, 12 publicações.")).toBeVisible();
-	await page.getByRole("button", { name: "Analisar de novo com os arquivos enviados" }).click();
+	await expect(page.getByRole("heading", { name: "Currículos não lidos desta vez" })).toBeVisible();
+	await expect(page.getByText("O site do CNPq pediu uma verificação humana. Analise de novo em alguns minutos.")).toBeVisible();
+	await expect(page.getByText(/XML/)).toHaveCount(0);
+	await page.getByRole("button", { name: "Analisar de novo" }).click();
 	await expect(page.getByRole("heading", { name: "Clara Nunes" })).toBeVisible();
-	expect(reprocessed).toEqual({ curriculum_refs: ["up-1"] });
+	expect(reprocessed).toBe(true);
 });

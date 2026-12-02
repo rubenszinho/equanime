@@ -48,7 +48,7 @@ export const home = {
 	stepsTitle: "Como funciona",
 	steps: [
 		{ title: "Informe a banca", body: "Candidato, avaliadores titulares e suplentes, cada um com o endereço do Currículo Lattes. Orientador e título são opcionais." },
-		{ title: "Os currículos são lidos", body: "Automaticamente, na Plataforma Lattes do CNPq, em cerca de 20 segundos cada. Quando o Lattes pede uma verificação humana, você envia o XML que baixa no próprio currículo." },
+		{ title: "Os currículos são lidos", body: "Automaticamente, na Plataforma Lattes do CNPq, em cerca de 20 segundos cada. Se o site do CNPq falhar com algum, basta analisar de novo alguns minutos depois." },
 		{ title: "Você confere o relatório", body: "Cada avaliador recebe um resultado por regra, com a publicação, o projeto ou a orientação que o motivou. O PDF fica pronto para anexar ao processo." },
 	],
 	rulesTitle: "As três regras",
@@ -71,7 +71,7 @@ export const home = {
 		"Os currículos lidos, os resultados e o PDF ficam guardados por 90 dias e depois são apagados. Cada análise mostra a data, para você guardar o PDF antes.",
 		"Cada análise fica na conta de quem a criou e só pode ser aberta por essa pessoa.",
 		"Por enquanto, a Equânime está aberta só para e-mails da USP (@usp.br ou de uma unidade, como @icmc.usp.br), com uso ilimitado e gratuito.",
-		"A Equânime não contorna a verificação humana da Plataforma Lattes. Quando ela aparece, o currículo é marcado para envio manual.",
+		"A Equânime não contorna a verificação humana da Plataforma Lattes. Quando ela aparece, o currículo fica como não lido e você pode analisar de novo mais tarde.",
 		"O resultado é apoio à decisão. A composição da banca é aprovada por uma pessoa.",
 	],
 	chatTitle: "Também no assistente",
@@ -103,7 +103,7 @@ export const collection: Record<string, string> = {
 	complete: "Currículo lido",
 	partial: "Currículo lido em parte",
 	failed: "Currículo não lido",
-	needs_upload: "Envie o XML do currículo",
+	unavailable: "Currículo não lido desta vez",
 };
 
 export const ruleTitles = {
@@ -182,15 +182,11 @@ export const view = {
 	check: "Identificado por semelhança de nome ou título: confira.",
 	limitations: "Limitações",
 	newAnalysis: "Analisar outra banca",
-	upload: {
-		title: "Currículos para enviar",
-		lead: "Estes currículos não puderam ser lidos automaticamente. Abra cada um no Lattes, use o botão XML no topo da página (o Lattes pede uma verificação humana) e envie o arquivo aqui.",
-		open: "Abrir no Lattes",
-		choose: "Escolher o XML",
-		sent: (name: string | null, publications: number) => `Recebido${name ? `: ${name}` : ""}, ${publications} publicações.`,
-		error: "Este arquivo não foi aceito.",
-		reprocess: "Analisar de novo com os arquivos enviados",
-		reprocessing: "Reenviando",
+	unread: {
+		title: "Currículos não lidos desta vez",
+		lead: "O site do CNPq não devolveu estes currículos agora. Eles aparecem como análise inconclusiva, nunca como sem conflito. Analise de novo em alguns minutos; não há custo.",
+		retry: "Analisar de novo",
+		retrying: "Reenviando",
 	},
 	failed: "A análise não foi concluída por um erro interno. Nenhuma ausência de conflito foi presumida.",
 	retry: "Tentar de novo",
@@ -331,16 +327,15 @@ export const assistant = {
 	expanded: "Assistente da Equânime",
 	close: "Fechar o assistente",
 	greeting: (first: string) => (first ? `Olá, ${first}. Qual banca vamos verificar?` : "Qual banca vamos verificar?"),
-	hint: "Informe o candidato, os avaliadores (titular ou suplente) e, em banca acadêmica, o orientador, com os links do Lattes. Se a Plataforma Lattes pedir verificação, anexe o XML de cada currículo pelo clipe. Também dá para anexar o edital ou a ata em PDF ou Word: o assistente tira a banca dele.",
+	hint: "Informe o candidato, os avaliadores (titular ou suplente) e, em banca acadêmica, o orientador, com os links do Lattes. Também dá para anexar o edital ou a ata em PDF ou Word: o assistente tira a banca dele.",
 	suggestions: ["Quero verificar uma banca", "Quais análises eu já fiz?", "Como funciona a verificação?"],
 	explain: "Explique o resultado desta análise",
-	attached: (name: string, lattes: string, publications: number, ref: string) => `📎 Currículo Lattes anexado: ${name} (Lattes ${lattes}, ${publications} publicações). curriculum_ref: ${ref}`,
 	document: (name: string, ref: string) => `📄 Documento anexado: ${name}. document_ref: ${ref}`,
 	tools: {
 		ler_documento: ["Lendo o documento", "Documento lido"],
 		criar_analise: ["Registrando a análise", "Análise registrada"],
 		consultar_analise: ["Consultando a análise", "Análise consultada"],
 		minhas_analises: ["Buscando suas análises", "Análises encontradas"],
-		reprocessar_analise: ["Reprocessando com os currículos", "Análise reenviada"],
+		reprocessar_analise: ["Analisando de novo", "Análise reenviada"],
 	} as Record<string, [string, string]>,
 };

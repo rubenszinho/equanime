@@ -18,7 +18,7 @@ O endereço do Lattes tem a forma `http://lattes.cnpq.br/` seguida de 16 dígito
 1. Chame `POST /analises` com o JSON documentado. Envie `Idempotency-Key` se o usuário repetir o mesmo pedido.
 2. Enquanto `status` for `pending`, `collecting_lattes`, `analyzing` ou `generating_report`, informe `message` ao usuário e chame `GET /analises/{analysis_id}` de novo.
 3. Em `completed` ou `completed_with_warnings`, responda com `assistant_summary`, o resultado de cada avaliador e as limitações. Ofereça o PDF de `report_url`.
-4. Se `needs_upload` for verdadeiro, explique que alguns currículos não puderam ser lidos automaticamente (a Plataforma Lattes pede verificação humana) e envie o usuário a `web_url`, onde ele envia o XML de cada currículo e pede a nova análise. Esses avaliadores ficam como ANÁLISE INCONCLUSIVA.
+4. Se `needs_retry` for verdadeiro, explique que alguns currículos não puderam ser lidos desta vez (diga o `collection_message` de cada um) e ofereça analisar de novo em alguns minutos com `POST /analises/{analysis_id}/reprocessar`. Esses avaliadores ficam como ANÁLISE INCONCLUSIVA. Nunca peça o XML do currículo.
 5. Em `failed`, ou para avaliadores inconclusivos, nunca diga que não há conflito. Explique a limitação devolvida.
 
 Termine lembrando que o resultado é apoio à decisão e deve ser conferido por uma pessoa.

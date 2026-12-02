@@ -4,7 +4,7 @@ Private service the Equânime API calls to fetch Lattes CVs. Sources, tried in t
 `EQUANIME_COLLECTOR_BACKEND` lists them:
 
 - `cnpq`: CNPq's institutional extractor (`WSCurriculo.getCurriculoCompactado`). Returns
-  the Lattes XML (zipped, base64); the API parses it like an uploaded XML. CNPq answers
+  the Lattes XML (zipped, base64); the API parses it. CNPq answers
   only IPs it authorized for an institution (`Serviço negado.IP:…`, which arrives zipped
   as `<id>_ERRO.xml`), and Workers have no fixed egress IP.
 - `busca`: CNPq's public search, the way a person uses it (`busca.py`): the home page,
@@ -17,8 +17,8 @@ Private service the Equânime API calls to fetch Lattes CVs. Sources, tried in t
   links them. Opening a CV URL directly shows the reCAPTCHA checkbox: never do that.
 - `fixture`: the repository's `fixtures/curricula.json`.
 
-When no source reads a CV, the API marks the person `needs_upload` and the user sends
-the XML they download themselves.
+When no source reads a CV, the API marks the person `unavailable` (inconclusive, never
+"no conflict") and suggests running the analysis again a few minutes later.
 
 ```bash
 python -m venv .venv

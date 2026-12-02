@@ -1,13 +1,13 @@
 import type { Curriculum, ParticipantRow, ReviewerChecks } from "./domain";
 import { RESULT_LABELS } from "./domain";
 import { blankCurriculum, collectorMode, providerFor, type CollectionInput } from "./collector";
-import { LattesParseError, decodeLattes, parseLattesXml } from "./lattes";
+import { LattesParseError, parseLattesXml } from "./lattes";
 import { resolveAmbiguousIdentity } from "./llm";
 import { renderReport } from "./pdf";
 import { logError, logInfo } from "./log";
 import { matchNames } from "./normalize";
 import { refundAnalysis } from "./accounts";
-import { completeAnalysis, getUpload, listParticipants, replaceResults, saveCollection, updateStatus } from "./repository";
+import { completeAnalysis, listParticipants, replaceResults, saveCollection, updateStatus } from "./repository";
 import { evaluateReviewer, resultLabel } from "./rules";
 
 // The analysis runs as named steps. In a Workflow each step is durable and retried on
@@ -131,15 +131,11 @@ async function collectParticipant(env: CloudflareBindings, participant: Particip
 		return true;
 	};
 
-	if (participant.upload_id) {
-		await run.do(`${step}:upload`, async () => save(await fromUpload(env, participant, input)));
+	if (collectorMode(env) === "none") {
+		await run.do(`${step}:save`, () => save(unavailable(input, "no_automatic_source", "Nenhuma fonte automática do Lattes está configurada.")));
 		return;
 	}
-	if (collectorMode(env) === "upload") {
-		await run.do(`${step}:save`, () => save(needsUpload(input, "no_automatic_source", "Nenhuma fonte automática do Lattes está configurada. Envie o XML do currículo.")));
-		return;
-	}
-	// A collector that is down or refuses must not fail the analysis: the person is marked for upload.
+	// A collector that is down or refuses must not fail the analysis: the person is marked to try again.
 	const submitted = await run.do(`${step}:submit`, async () => {
 		try {
 			return { jobId: (await providerFor(env)!.submit(input)).jobId };
@@ -149,7 +145,7 @@ async function collectParticipant(env: CloudflareBindings, participant: Particip
 	});
 	if ("error" in submitted) {
 		logError("collector_submit_failed", { analysis_id: participant.analysis_id, participant_id: participant.id, error: submitted.error });
-		await run.do(`${step}:save`, () => save(needsUpload(input, "collector_unavailable", "O coletor automático do Lattes não respondeu. Envie o XML do currículo.")));
+		await run.do(`${step}:save`, () => save(unavailable(input, "collector_unavailable", "O coletor automático do Lattes não respondeu.")));
 		return;
 	}
 	let done = false;
@@ -169,38 +165,31 @@ async function collectParticipant(env: CloudflareBindings, participant: Particip
 			return save(failedCollection(input, result.error.type, result.error.message));
 		});
 	}
-	if (!done) await run.do(`${step}:save`, () => save(needsUpload(input, "collector_timeout", "A coleta automática do Lattes não terminou a tempo. Envie o XML do currículo.")));
-}
-
-async function fromUpload(env: CloudflareBindings, participant: ParticipantRow, input: CollectionInput): Promise<Curriculum> {
-	const upload = await getUpload(env.DB, participant.upload_id!);
-	const object = upload ? await env.EVIDENCE.get(upload.object_key) : null;
-	if (!upload || !object) return needsUpload(input, "upload_missing", "O arquivo enviado não está mais disponível. Envie o XML novamente.");
-	const curriculum = parsed(decodeLattes(new Uint8Array(await object.arrayBuffer())), input, "upload");
-	return { ...curriculum, consulted_at: upload.created_at };
+	if (!done) await run.do(`${step}:save`, () => save(unavailable(input, "collector_timeout", "A coleta automática do Lattes não terminou a tempo.")));
 }
 
 function parsed(xml: string, input: CollectionInput, source: Curriculum["source"]): Curriculum {
 	try {
 		return parseLattesXml(xml, { name: input.name, lattesUrl: input.lattesUrl, consultedAt: new Date().toISOString(), source });
 	} catch (error) {
-		const message = error instanceof LattesParseError ? error.message : "O XML do currículo não pôde ser lido.";
+		const message = error instanceof LattesParseError ? error.message : "O currículo recebido do CNPq não pôde ser lido.";
 		return failedCollection(input, "unreadable_curriculum", message);
 	}
 }
 
-// Captcha, missing institutional access or a collector outage: the user can still send the XML.
-const UPLOADABLE = new Set(["captcha_required", "not_authorized", "temporary_unavailable", "collector_unavailable", "not_found"]);
+// Captcha, missing institutional access, CNPq or collector outages, a search that missed: worth
+// running the analysis again later. not_found may also mean a wrong Lattes link; its message says so.
+const RETRYABLE = new Set(["captcha_required", "not_authorized", "temporary_unavailable", "collector_unavailable", "not_found"]);
 
 function failedCollection(input: CollectionInput, type: string, message: string): Curriculum {
-	return UPLOADABLE.has(type)
-		? needsUpload(input, type, message)
+	return RETRYABLE.has(type)
+		? unavailable(input, type, message)
 		: blankCurriculum(input, "failed", { detected_name: null, error_type: type, error_message: message, warnings: [{ code: type, message }] });
 }
 
-function needsUpload(input: CollectionInput, type: string, message: string): Curriculum {
+function unavailable(input: CollectionInput, type: string, message: string): Curriculum {
 	const text = `${input.name}: ${message}`;
-	return blankCurriculum(input, "needs_upload", { detected_name: null, error_type: type, error_message: message, warnings: [{ code: type, message: text }] });
+	return blankCurriculum(input, "unavailable", { detected_name: null, error_type: type, error_message: message, warnings: [{ code: type, message: text }] });
 }
 
 // Issue §18: a name on the CV that differs from the one given is reported, not silently accepted.
@@ -227,7 +216,7 @@ async function evaluateStored(env: CloudflareBindings, analysisId: string) {
 	const candidateCv = await readSnapshot(env, candidate.snapshot_key);
 	const advisorCv = advisor?.snapshot_key ? await readSnapshot(env, advisor.snapshot_key) : null;
 	const limitations = new Set<string>();
-	const unread = (cv: Curriculum | null) => cv !== null && (cv.collection_status === "failed" || cv.collection_status === "needs_upload");
+	const unread = (cv: Curriculum | null) => cv !== null && (cv.collection_status === "failed" || cv.collection_status === "unavailable");
 	let failedCollections = [candidateCv, advisorCv].filter(unread).length;
 	let degraded = candidateCv.collection_status !== "complete" || Boolean(advisor && advisorCv?.collection_status !== "complete");
 	const results = [];
@@ -264,11 +253,11 @@ async function evaluateStored(env: CloudflareBindings, analysisId: string) {
 		evidence: evidenceOf(item.checks),
 	})));
 	const analysis = await env.DB.prepare("SELECT type, work_title FROM analyses WHERE id = ?").bind(analysisId).first<{ type: "academic" | "selection"; work_title: string | null }>();
-	const needsUploads = [candidateCv, advisorCv].some((cv) => cv?.collection_status === "needs_upload");
+	const notRead = [candidateCv, advisorCv].some((cv) => cv?.collection_status === "unavailable");
 	return {
 		summary,
 		limitations: [...limitations],
-		assistantSummary: assistantSummary(candidate.requested_name, summary, results, needsUploads),
+		assistantSummary: assistantSummary(candidate.requested_name, summary, results, notRead),
 		failedCollections,
 		degraded,
 		type: analysis?.type ?? "selection",
@@ -290,7 +279,7 @@ function assistantSummary(
 	candidate: string,
 	summary: { reviewers_analyzed: number; without_identified_conflict: number; potential_conflict: number; inconclusive: number },
 	results: Array<{ reviewer: ParticipantRow; checks: ReviewerChecks; status: string }>,
-	candidateNeedsUpload: boolean,
+	candidateNotRead: boolean,
 ): string {
 	const lines = [
 		"Análise concluída.",
@@ -305,7 +294,7 @@ function assistantSummary(
 	for (const item of results.filter((result) => result.status === "inconclusive")) {
 		lines.push(`${item.reviewer.requested_name}: análise inconclusiva (currículo não recuperado integralmente).`);
 	}
-	if (candidateNeedsUpload) lines.push("O currículo do candidato ou do orientador não pôde ser lido automaticamente; envie o XML na página da análise e reprocesse.");
+	if (candidateNotRead) lines.push("O currículo do candidato ou do orientador não pôde ser lido agora; analise de novo em alguns minutos.");
 	lines.push("O relatório completo está disponível em PDF.", "O resultado reflete somente as fontes consultadas e deve ser conferido por uma pessoa.");
 	return lines.join(" ");
 }

@@ -80,12 +80,8 @@
 	.limits { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.4rem; color: var(--ink-soft); max-width: var(--measure); }
 
 	.panel { padding: clamp(1.1rem, 3vw, 1.75rem); display: grid; gap: 1rem; border-color: var(--maybe); }
-	.uploads ul { list-style: none; margin: 0; padding: 0; display: grid; }
-	.uploads li { display: flex; justify-content: space-between; gap: 1rem; padding-block: 0.9rem; border-top: 1px solid var(--rule); flex-wrap: wrap; }
-	.upload-actions { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
-	.file { position: relative; }
-	.file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; min-height: 0; }
-	.file:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+	.unread ul { list-style: none; margin: 0; padding: 0; display: grid; }
+	.unread li { display: grid; gap: 0.2rem; padding-block: 0.8rem; border-top: 1px solid var(--rule); }
 	.reprocess { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
 
 	/* Expiry: quiet until the last two weeks, then a warning band. */

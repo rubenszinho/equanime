@@ -2,7 +2,7 @@
 
 | Part | What | Runs on |
 |---|---|---|
-| `equanime-api/` | Hono + Zod OpenAPI Worker: analyses, rules, PDF, uploads | Cloudflare, `api.equanime.rubrion.ai` |
+| `equanime-api/` | Hono + Zod OpenAPI Worker: analyses, rules, PDF, accounts, chat documents | Cloudflare, `api.equanime.rubrion.ai` |
 | `equanime-web-client/` | Astro + React site, PT-BR; proxies `/api/*` to the API by service binding; the floating assistant (Beholder) at `/api/agent/*` | Cloudflare, `equanime.rubrion.ai` (own accounts, cookie `eq_u`) |
 | `equanime-agent/` | The "Análise de Banca" agent (Mastra, Workers AI Gemma): Beholder routes for the web chat (service binding only) and an OpenAI-compatible `/v1` | Cloudflare, `agent.equanime.rubrion.ai` (`/v1` only) |
 | `video/` | Playwright + ffmpeg scripts that record the PT-BR demo and presentation videos from the local stack (`video/README.md`) | locally |
@@ -12,8 +12,7 @@
 
 1. `POST /analises` (web user through the proxy, or OpenWebUI with the Bearer key) stores the
    board in D1 and starts the `AnalysisWorkflow` (`src/workflow.ts`).
-2. `src/pipeline.ts` runs named steps: per participant, use an uploaded XML if there is one,
-   else submit to the collector and poll with `step.sleep`; each step stores the CV snapshot
+2. `src/pipeline.ts` runs named steps: per participant, submit to the collector and poll with `step.sleep`; each step stores the CV snapshot
    in R2 itself and returns a flag (step outputs are size-capped).
 3. `analyze-and-report`: `src/rules.ts` applies coauthorship, recent advising (academic only)
    and joint research projects; `src/pdf.ts` renders the report (Public Sans embedded).
@@ -30,12 +29,13 @@
   CV link its token, so no challenge shows on a normal visit (found by the advisor, tested
   2026-11-23). The collector reads the HTML into a Curriculum (`source: public_page`,
   co-authors in citation form, IDs where CNPq links them). A challenge → `captcha_required`
-  → upload. A CV URL opened directly shows the reCAPTCHA checkbox; the collector never does that.
-- **Upload**: the user downloads the XML from the CV page (passing Lattes' captcha themselves)
-  and sends it on the analysis page (`POST /curriculos`, then `reprocessar`).
-- A CV no source read is `needs_upload` → reviewer `inconclusive`, never "no conflict".
+  → `unavailable`. A CV URL opened directly shows the reCAPTCHA checkbox; the collector never does that.
+  The search ticks "Demais pesquisadores": by default CNPq searches only doctors, and candidates are often students.
+- No uploads: the person never sends a CV (removed 2026-12-02; users could not get the XML). A CV no
+  source read is `unavailable` (older rows: `needs_upload`) → reviewer `inconclusive`, never "no
+  conflict"; the analysis page lists who and why, and "Analisar de novo" (`reprocessar`) runs it again.
 
-Parsing of XML (`src/lattes.ts`) happens in the Worker, for the extractor and uploads alike: ISO-8859-1, ZIP, CNPq IDs
+Parsing of the extractor's XML (`src/lattes.ts`) happens in the Worker: ISO-8859-1, ZIP, CNPq IDs
 on authors and project members (identity by ID first, names as fallback), concluded and
 ongoing advising, the person's own degrees and advisors.
 
@@ -61,9 +61,8 @@ same person as in the web pages. Who the person is (`src/caller.ts`, AsyncLocalS
 | `/v1` with `V1_KEY_RUBRY` (rubry.ai) | `rubry:<code>` from `X-Rubry-User` (rubry.ai's Hub: an HMAC per person and agent, never their account id) |
 | `/v1` with `V1_KEY_OPENWEBUI` | `openwebui:<email>` when OpenWebUI forwards user headers, else `service:openwebui` |
 
-Attachments in the web chat: a Lattes XML/ZIP goes to `POST /curriculos` (its
-`curriculum_ref` feeds an analysis); anything else (an edital, minutes, a list of the
-board: PDF, Word, ODT, spreadsheet, CSV, text) goes to `POST /documentos`, and the message
+Attachments in the web chat (an edital, minutes, a list of the board: PDF, Word, ODT,
+spreadsheet, CSV, text) go to `POST /documentos`, and the message
 carries `📄 Documento anexado: … document_ref`. `ler_documento` fetches it back as the
 person (`GET /documentos/{id}/arquivo`, owner only) and turns it into Markdown with
 Workers AI `toMarkdown` (`readFileTool` from `@rubrion/mastra-cloudflare`); the agent

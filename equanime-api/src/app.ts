@@ -3,7 +3,6 @@ import { bodyLimit } from "hono/body-limit";
 import { authenticate, type Actor } from "./auth";
 import { analysisRoutes } from "./routes/analises";
 import { accountRoutes } from "./routes/conta";
-import { curriculumRoutes, UPLOAD_LIMIT } from "./routes/curriculos";
 import { DOCUMENT_LIMIT, documentRoutes } from "./routes/documentos";
 import { logError } from "./log";
 
@@ -11,8 +10,8 @@ type AppEnv = { Bindings: CloudflareBindings; Variables: { actor: Actor } };
 
 export function createApp(): OpenAPIHono<AppEnv> {
 	const app = new OpenAPIHono<AppEnv>();
-	// CV and document uploads are the only large bodies.
-	const limitOf = (path: string) => (path === "/curriculos" ? UPLOAD_LIMIT : path === "/documentos" ? DOCUMENT_LIMIT : 0);
+	// Documents attached in the chat are the only large bodies.
+	const limitOf = (path: string) => (path === "/documentos" ? DOCUMENT_LIMIT : 0);
 	app.use("*", (c, next) => bodyLimit({ maxSize: limitOf(c.req.path) ? limitOf(c.req.path) + 64 * 1024 : 1024 * 1024 })(c, next));
 	app.use("*", authenticate);
 	app.onError((error, c) => {
@@ -30,7 +29,6 @@ export function createApp(): OpenAPIHono<AppEnv> {
 		}
 	});
 	app.route("/", analysisRoutes);
-	app.route("/", curriculumRoutes);
 	app.route("/", documentRoutes);
 	app.route("/", accountRoutes);
 	app.openAPIRegistry.registerComponent("securitySchemes", "bearer", {
@@ -50,7 +48,7 @@ export function createApp(): OpenAPIHono<AppEnv> {
 				"A presença do orientador seleciona banca acadêmica. Sua ausência seleciona concurso ou processo seletivo.",
 				"A operação é assíncrona. Consulte GET /analises/{analysis_id} e interprete o campo message até um estado terminal.",
 				"Obtenha o PDF em GET /analises/{analysis_id}/relatorio.pdf somente depois que report_url estiver preenchido.",
-				"Se needs_upload for verdadeiro, algum currículo não pôde ser lido automaticamente: peça ao usuário para abrir web_url, enviar o XML do Lattes e reprocessar. Esses avaliadores aparecem como ANÁLISE INCONCLUSIVA, nunca como sem conflito.",
+				"Se needs_retry for verdadeiro, algum currículo não pôde ser lido desta vez: sugira analisar de novo em alguns minutos (POST /analises/{analysis_id}/reprocessar). Esses avaliadores aparecem como ANÁLISE INCONCLUSIVA, nunca como sem conflito.",
 				"As regras são executadas pelo serviço. Não reconstrua a decisão a partir de dados brutos quando assistant_summary estiver presente.",
 				"Autenticação: Authorization: Bearer com a chave da integração.",
 				"Cada avaliador analisado consome 1 crédito da conta da pessoa, exceto para instituições conveniadas (como a USP), que têm uso ilimitado. Sem créditos, POST /analises responde 402.",

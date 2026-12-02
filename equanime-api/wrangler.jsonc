@@ -21,7 +21,7 @@
 		"AUTH_MODE": "accounts",
 		"EXECUTION_MODE": "workflow",
 		// http: equanime-collector on cortex.icmc.usp.br (CNPq's extractor, then CNPq's public search);
-		// upload: users send the XML. Either way a CV no source reads goes to upload.
+		// none: no automatic source. Either way a CV no source reads is marked to analyse again later.
 		"COLLECTOR_MODE": "http",
 		"COLLECTOR_URL": "https://equanime-collector.rubrion.ai",
 		// Access service token "equanime-api" (expires 2027-10-30); its secret is COLLECTOR_ACCESS_SECRET.

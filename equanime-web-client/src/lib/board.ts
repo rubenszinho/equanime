@@ -10,7 +10,7 @@ export type BoardInput = {
 };
 
 export type ResultStatus = "no_conflict_identified" | "potential_conflict" | "inconclusive";
-export type CollectionStatus = "pending" | "complete" | "partial" | "failed" | "needs_upload";
+export type CollectionStatus = "pending" | "complete" | "partial" | "failed" | "unavailable";
 
 export type Participant = PersonInput & { collection_status: CollectionStatus; collection_message: string | null };
 
@@ -48,7 +48,8 @@ export type AnalysisResponse = {
 		checks: { coauthorship: RuleCheck; recent_advisor_relationship: RuleCheck; joint_research_projects: RuleCheck };
 	}>;
 	limitations: string[];
-	needs_upload: boolean;
+	/** Some CV could not be read this time; running the analysis again usually reads it. */
+	needs_retry: boolean;
 	report_url: string | null;
 	created_at: string;
 	/** When the API deletes it (created_at + its retention). */

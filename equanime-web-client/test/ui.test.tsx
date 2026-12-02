@@ -35,7 +35,7 @@ const finished = {
 			},
 		},
 		{
-			reviewer: { name: "Rita Gomes", detected_name: null, role: "suplente", lattes_url: "http://lattes.cnpq.br/9999999999999999", collection_status: "needs_upload", collection_message: "A Plataforma Lattes pediu uma verificação humana." },
+			reviewer: { name: "Rita Gomes", detected_name: null, role: "suplente", lattes_url: "http://lattes.cnpq.br/9999999999999999", collection_status: "unavailable", collection_message: "O site do CNPq pediu uma verificação humana. Analise de novo em alguns minutos." },
 			status: "inconclusive",
 			status_label: "ANÁLISE INCONCLUSIVA",
 			checks: {
@@ -46,7 +46,7 @@ const finished = {
 		},
 	],
 	limitations: ["Currículo de Rita Gomes recuperado de forma incompleta ou indisponível."],
-	needs_upload: true,
+	needs_retry: true,
 	report_url: "/analises/abc/relatorio.pdf",
 	created_at: "2026-10-30T12:00:00Z",
 };
@@ -123,7 +123,7 @@ describe("analysis form", () => {
 });
 
 describe("analysis view", () => {
-	it("shows verdicts, evidence, the PDF and what to upload", async () => {
+	it("shows verdicts, evidence, the PDF and who to read again", async () => {
 		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json(finished)));
 		render(<AnalysisView analysisId="abc" />);
 		expect(await screen.findByRole("heading", { name: "João da Silva" })).toBeTruthy();
@@ -131,9 +131,10 @@ describe("analysis view", () => {
 		expect(screen.getAllByText("Análise inconclusiva").length).toBeGreaterThan(0);
 		expect(screen.getByText("Evidências (1)")).toBeTruthy();
 		expect(screen.getByRole("link", { name: "Abrir o relatório em PDF" }).getAttribute("href")).toBe("/api/analises/abc/relatorio.pdf");
-		expect(screen.getByRole("heading", { name: "Currículos para enviar" })).toBeTruthy();
-		expect(screen.getByLabelText("XML do currículo de Rita Gomes")).toBeTruthy();
-		expect((screen.getByRole("button", { name: "Analisar de novo com os arquivos enviados" }) as HTMLButtonElement).disabled).toBe(true);
+		expect(screen.getByRole("heading", { name: "Currículos não lidos desta vez" })).toBeTruthy();
+		expect(screen.getByText("O site do CNPq pediu uma verificação humana. Analise de novo em alguns minutos.")).toBeTruthy();
+		expect((screen.getByRole("button", { name: "Analisar de novo" }) as HTMLButtonElement).disabled).toBe(false);
+		expect(screen.queryByText(/XML/)).toBeNull();
 	});
 
 	it("says when an analysis is someone else's", async () => {

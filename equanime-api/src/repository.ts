@@ -181,23 +181,10 @@ export async function snapshotKeys(db: D1Database, analysisId: string): Promise<
 	return rows.results.map((row) => row.snapshot_key);
 }
 
+// XML uploads were removed (2026-12-02); rows sent before then are only purged with their analyses.
 export type UploadRow = { id: string; actor: string; lattes_id: string; detected_name: string | null; object_key: string; created_at: string };
 
-export async function insertUpload(db: D1Database, row: UploadRow): Promise<void> {
-	await db.prepare("INSERT INTO uploads (id, actor, lattes_id, detected_name, object_key, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(
-		row.id, row.actor, row.lattes_id, row.detected_name, row.object_key, row.created_at,
-	).run();
-}
-
-export async function getUpload(db: D1Database, id: string): Promise<UploadRow | null> {
-	return db.prepare("SELECT * FROM uploads WHERE id = ?").bind(id).first<UploadRow>();
-}
-
-export async function attachUpload(db: D1Database, participantId: string, uploadId: string): Promise<void> {
-	await db.prepare("UPDATE participants SET upload_id = ? WHERE id = ?").bind(uploadId, participantId).run();
-}
-
-// Reprocessing keeps the board and its uploads and starts the run again.
+// Reprocessing keeps the board and starts the run again.
 export async function resetAnalysis(db: D1Database, id: string, at: string): Promise<void> {
 	await db.batch([
 		db.prepare("UPDATE participants SET collection_status = 'pending', collection_error = NULL, consulted_at = NULL, snapshot_key = NULL, detected_name = NULL, warnings_json = '[]' WHERE analysis_id = ?").bind(id),

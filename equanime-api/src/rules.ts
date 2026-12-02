@@ -54,7 +54,7 @@ async function listsPerson(resolver: IdentityResolver | undefined, names: string
 	return false;
 }
 
-const unread = (curriculum: Curriculum) => curriculum.collection_status === "failed" || curriculum.collection_status === "needs_upload";
+const unread = (curriculum: Curriculum) => curriculum.collection_status === "failed" || curriculum.collection_status === "unavailable" || (curriculum.collection_status as string) === "needs_upload";
 
 export async function evaluateReviewer(input: {
 	candidate: Curriculum;

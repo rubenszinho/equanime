@@ -13,9 +13,6 @@ export const PersonSchema = z
 			description: lattesDescription,
 			example: "http://lattes.cnpq.br/1111111111111111",
 		}),
-		curriculum_ref: z.string().optional().openapi({
-			description: "Opcional. Referência devolvida por POST /curriculos quando o usuário enviou o XML do currículo. Assistentes normalmente não usam este campo.",
-		}),
 	})
 	.openapi("Person");
 
@@ -64,8 +61,8 @@ export const EvidenceSchema = z
 	})
 	.openapi("Evidence");
 
-const CollectionStatusSchema = z.enum(["pending", "complete", "partial", "failed", "needs_upload"]).openapi({
-	description: "complete, partial ou failed. needs_upload: nenhuma fonte automática leu o currículo (por exemplo, a Plataforma Lattes pediu verificação humana); o usuário pode enviar o XML na página da análise.",
+const CollectionStatusSchema = z.enum(["pending", "complete", "partial", "failed", "unavailable"]).openapi({
+	description: "complete, partial ou failed. unavailable: o currículo não pôde ser lido desta vez (o site do CNPq falhou ou pediu verificação humana, ou a busca não o encontrou); analisar de novo em alguns minutos costuma resolver. Se collection_message disser que o currículo encontrado tem outro identificador, peça ao usuário para conferir o endereço Lattes.",
 });
 
 const ParticipantSchema = z.object({
@@ -147,10 +144,10 @@ export const AnalysisSchema = z
 		limitations: z.array(z.string()).openapi({
 			description: "Limitações e falhas parciais. A ausência de evidência não comprova inexistência de conflito.",
 		}),
-		needs_upload: z.boolean().openapi({
-			description: "Verdadeiro quando algum currículo precisa ser enviado pelo usuário. Nesse caso, oriente o usuário a abrir web_url, enviar o XML do Lattes e reprocessar.",
+		needs_retry: z.boolean().openapi({
+			description: "Verdadeiro quando algum currículo não pôde ser lido. Esses avaliadores ficam como ANÁLISE INCONCLUSIVA. Sugira ao usuário analisar de novo em alguns minutos (POST /analises/{analysis_id}/reprocessar) e diga o motivo de cada um (collection_message).",
 		}),
-		web_url: z.string().nullable().openapi({ description: "Página da análise na aplicação web, para o usuário acompanhar e enviar currículos." }),
+		web_url: z.string().nullable().openapi({ description: "Página da análise na aplicação web, para o usuário acompanhar o resultado." }),
 		report_url: z.string().nullable().openapi({
 			description: "Caminho do PDF quando o relatório já foi gerado. Faça GET nesse caminho para obter o arquivo.",
 		}),
@@ -188,18 +185,6 @@ export const ErrorSchema = z
 
 export type CreateAnalysisInput = z.infer<typeof CreateAnalysisSchema>;
 
-export const UploadSchema = z
-	.object({
-		curriculum_ref: z.string().openapi({ description: "Referência do currículo enviado, para usar em curriculum_ref." }),
-		lattes_id: z.string(),
-		name: z.string().nullable(),
-		updated_at: z.string().nullable().openapi({ description: "Data da última atualização do currículo no Lattes." }),
-		publications: z.number(),
-		projects: z.number(),
-		advising: z.number(),
-	})
-	.openapi("CurriculumUpload");
-
 export const DocumentSchema = z
 	.object({
 		document_ref: z.string().openapi({ description: "Referência do documento, para o assistente ler." }),
@@ -209,10 +194,4 @@ export const DocumentSchema = z
 	})
 	.openapi("DocumentUpload");
 
-export const ReprocessSchema = z
-	.object({
-		curriculum_refs: z.array(z.string()).max(20).default([]).openapi({
-			description: "Currículos enviados por POST /curriculos. Cada um substitui a coleta do participante com o mesmo identificador Lattes.",
-		}),
-	})
-	.openapi("Reprocess");
+
