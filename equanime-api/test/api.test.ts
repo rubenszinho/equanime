@@ -138,6 +138,32 @@ describe("analysis API", () => {
 		expect((await call(`/analises/${other.analysis_id}/relatorio.pdf`, { headers: { authorization: "Bearer integration-key" } })).status).toBe(404);
 	});
 
+	it("lets an institutional system act for its own users, within its domains", async () => {
+		const app = createApp();
+		const secured = { ...env, AUTH_MODE: "accounts", ALLOWED_DOMAINS: "usp.br", FREE_DOMAINS: "usp.br" } as CloudflareBindings;
+		const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("eqk_test")))].map((b) => b.toString(16).padStart(2, "0")).join("");
+		await env.DB.prepare("INSERT OR IGNORE INTO integrations (hash, name, domains, created) VALUES (?, 'usp', 'usp.br', '2026-12-03')").bind(hash).run();
+		const call = async (path: string, person?: string, key = "eqk_test", body?: unknown) => {
+			const ctx = createExecutionContext();
+			const headers: Record<string, string> = { "content-type": "application/json", authorization: `Bearer ${key}`, ...(person ? { "x-equanime-person": person } : {}) };
+			const response = await app.fetch(new Request(`https://equanime.test${path}`, { method: body ? "POST" : "GET", headers, body: body ? JSON.stringify(body) : undefined }), secured, ctx);
+			await waitOnExecutionContext(ctx);
+			return response;
+		};
+		expect((await call("/analises", undefined, "eqk_test", academic)).status).toBe(401);
+		expect((await call("/analises", "someone@gmail.com", "eqk_test", academic)).status).toBe(401);
+		expect((await call("/analises", "prof@icmc.usp.br", "eqk_wrong", academic)).status).toBe(401);
+		const created = await call("/analises", "prof@icmc.usp.br", "eqk_test", academic);
+		expect(created.status).toBe(202);
+		const { analysis_id } = await created.json<{ analysis_id: string }>();
+		expect((await call(`/analises/${analysis_id}`, "prof@icmc.usp.br")).status).toBe(200);
+		expect((await call(`/analises/${analysis_id}`, "other@usp.br")).status).toBe(404);
+		const owner = await env.DB.prepare("SELECT actor FROM analyses WHERE id = ?").bind(analysis_id).first<{ actor: string }>();
+		expect(owner?.actor).toBe("prof@icmc.usp.br");
+		await env.DB.prepare("UPDATE integrations SET revoked = '2026-12-03' WHERE hash = ?").bind(hash).run();
+		expect((await call(`/analises/${analysis_id}`, "prof@icmc.usp.br")).status).toBe(401);
+	});
+
 	it("lets the agent act for the person it talks to, and lists their analyses", async () => {
 		const app = createApp();
 		const secured = { ...env, AUTH_MODE: "accounts", AGENT_KEY: "agent-key" } as CloudflareBindings;

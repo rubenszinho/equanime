@@ -51,6 +51,7 @@ Never printed; through stdin (`printf '%s' "$V" | npx wrangler secret put NAME`)
 | equanime-api | `WEB_KEY` (also on equanime-web-client), `ADMINS` (emails that grant credits), `OPENWEBUI_KEY`, `COLLECTOR_TOKEN`, `COLLECTOR_ACCESS_SECRET` (set straight from the token creation; only in the Worker, rotate the service token to copy it), `LLM_API_KEY` (not set yet) |
 | equanime-web-client | `WEB_KEY`, `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` (same values as Infisical `/cloudflare-access-google`), `TURNSTILE_SECRET` (optional, with the `TURNSTILE_SITE_KEY` var) |
 | collector `.env` | `EQUANIME_COLLECTOR_TOKEN` (= `COLLECTOR_TOKEN`), `TUNNEL_TOKEN` |
+| D1 `integrations` | keys of institutional systems (only their SHA-256); the keys in Infisical `/equanime-integrations` (how to create or revoke: `equanime-api/README.md`) |
 | equanime-agent | `AGENT_KEY` (also on equanime-api), `V1_KEY_RUBRY` (the key sealed in rubry.ai's Hub listing `equanime`; rotated 2026-11-12, not yet in Infisical: the old copy at `rubry` `/rubry-agent/EQUANIME_API_KEY` is stale. Rotating again: set it here and save it in the listing's Edit form, same value), `V1_KEY_OPENWEBUI`; Infisical `/equanime-agent` |
 
 ## cortex.icmc.usp.br

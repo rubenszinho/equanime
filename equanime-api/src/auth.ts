@@ -1,5 +1,5 @@
 import type { MiddlewareHandler } from "hono";
-import { mayEnter, sessionUser, touch, type User } from "./accounts";
+import { emailIn, mayEnter, sessionUser, tokenHash, touch, type User } from "./accounts";
 import { logInfo } from "./log";
 import { sha256 } from "./normalize";
 import { envString } from "./settings";
@@ -39,7 +39,7 @@ export const authenticate: MiddlewareHandler<{ Bindings: CloudflareBindings; Var
 	const actor = fromWeb
 		? await fromSession(c.env, c.req.header("x-equanime-session"))
 		: await identify(c.env, { bearer, person: c.req.header("x-equanime-person") });
-	if (!actor) return c.json({ status: "error", error_type: "unauthorized", message: "Entre na sua conta do Equânime, ou use a chave da integração." }, 401);
+	if (!actor) return c.json({ status: "error", error_type: "unauthorized", message: "Entre na sua conta do Equânime, ou use a chave da integração com X-Equanime-Person: o e-mail institucional de quem pediu a análise." }, 401);
 	if (actor.user && !actor.user.email_ok && !UNCONFIRMED.has(c.req.path)) {
 		return c.json({ status: "error", error_type: "email_unconfirmed", message: "Confirme seu e-mail com o código que enviamos antes de continuar." }, 403);
 	}
@@ -73,7 +73,22 @@ async function identify(env: CloudflareBindings, request: { bearer?: string; per
 	}
 	// OpenWebUI tool servers send a Bearer key. All its users share this actor.
 	if (request.bearer && env.OPENWEBUI_KEY && safeEqual(request.bearer, env.OPENWEBUI_KEY)) return { id: "service:openwebui", kind: "service" };
+	if (request.bearer) return fromIntegration(env, request.bearer, request.person);
 	return null;
+}
+
+const EMAIL = /^[^@ ]+@[^@ ]+[.][^@ ]+$/;
+
+// Another system (a university's board registry) acting for one of its users. The analysis
+// belongs to that email, so it shows up in the person's account and is paid like theirs.
+async function fromIntegration(env: CloudflareBindings, bearer: string, person: string | undefined): Promise<Actor | null> {
+	const row = await env.DB.prepare("SELECT domains FROM integrations WHERE hash = ? AND revoked IS NULL")
+		.bind(await tokenHash(bearer))
+		.first<{ domains: string }>();
+	if (!row) return null;
+	const email = person?.trim().toLowerCase() ?? "";
+	if (!EMAIL.test(email) || !emailIn(row.domains, email) || !mayEnter(env, email)) return null;
+	return { id: email, kind: "user" };
 }
 
 // Analyses and documents belong to whoever created them.

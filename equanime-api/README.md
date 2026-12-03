@@ -40,6 +40,13 @@ Run `npm run cf-typegen` after changing a binding (`worker-configuration.d.ts` i
 - Credits: `FREE_DOMAINS` are unlimited; other accounts spend one credit per reviewer (402 when short).
   `ADMINS` (secret, comma-separated emails) use `GET /admin/usuarios` and `POST /admin/creditos`.
 - OpenWebUI: `Authorization: Bearer <OPENWEBUI_KEY>`.
+- Institutional systems (e.g. USP's board registry): `Bearer <integration key>` plus `X-Equanime-Person`,
+  the institutional email of who asked. The analysis belongs to that email (seen in their account,
+  charged like theirs); the email must be in the integration's `domains` and allowed to sign in.
+  Keys live in D1 `integrations` (SHA-256 only). Create one:
+  `KEY=eqk_$(openssl rand -hex 32)`; insert `hash = sha256(KEY)`, `name`, `domains` with
+  `npx wrangler d1 execute DB --remote --command "INSERT INTO integrations …"`; save KEY in Infisical
+  (`/equanime-integrations/<NAME>`). Revoke: `UPDATE integrations SET revoked = datetime('now') WHERE name = …`.
 - The assistant (`equanime-agent`): `Bearer <AGENT_KEY>` plus `X-Equanime-Person`, the person it acts for; the header means nothing without the key.
 - Each analysis, PDF, upload and document belongs to its caller; others get 404.
 

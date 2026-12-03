@@ -179,6 +179,11 @@ function matching(list: string[], email: string): string | null {
 }
 
 /** The free institution an email belongs to, or null. */
+/** Whether an email belongs to one of a comma-separated list of domains (or their subdomains). */
+export function emailIn(list: string, email: string): boolean {
+	return Boolean(matching(domains(list), email));
+}
+
 export function freeDomain(env: CloudflareBindings, email: string): string | null {
 	return matching(domains(envString(env, "FREE_DOMAINS")), email);
 }
