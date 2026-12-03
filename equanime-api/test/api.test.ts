@@ -160,6 +160,30 @@ describe("analysis API", () => {
 		expect((await call(`/analises/${analysis_id}`, "other@usp.br")).status).toBe(404);
 		const owner = await env.DB.prepare("SELECT actor FROM analyses WHERE id = ?").bind(analysis_id).first<{ actor: string }>();
 		expect(owner?.actor).toBe("prof@icmc.usp.br");
+		// The key sees only what it created: not the person's own analyses, nor their documents.
+		const ownCtx = createExecutionContext();
+		const own = await app.fetch(new Request("https://equanime.test/analises", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer agent-key", "x-equanime-person": "prof@icmc.usp.br" }, body: JSON.stringify(academic) }), { ...secured, AGENT_KEY: "agent-key" } as CloudflareBindings, ownCtx);
+		await waitOnExecutionContext(ownCtx);
+		const ownId = (await own.json<{ analysis_id: string }>()).analysis_id;
+		expect((await call(`/analises/${ownId}`, "prof@icmc.usp.br")).status).toBe(404);
+		const listed = await (await call("/analises", "prof@icmc.usp.br")).json<{ analyses: Array<{ analysis_id: string; share_url: string | null }> }>();
+		expect(listed.analyses.map((item) => item.analysis_id)).toEqual([analysis_id]);
+		expect((await call("/documentos", "prof@icmc.usp.br")).status).toBe(404);
+		// A read-only link opens without any credential; the person's own analyses have none.
+		const shown = await (await call(`/analises/${analysis_id}`, "prof@icmc.usp.br")).json<{ share_url: string | null }>();
+		const token = shown.share_url?.split("/compartilhada/")[1] ?? "";
+		expect(token.length).toBeGreaterThanOrEqual(32);
+		const open = async (path: string) => {
+			const ctx = createExecutionContext();
+			const response = await app.fetch(new Request(`https://equanime.test${path}`), secured, ctx);
+			await waitOnExecutionContext(ctx);
+			return response;
+		};
+		const shared = await open(`/compartilhadas/${token}`);
+		expect(shared.status).toBe(200);
+		expect((await shared.json<{ analysis_id: string }>()).analysis_id).toBe(analysis_id);
+		expect((await open(`/compartilhadas/${"x".repeat(43)}`)).status).toBe(404);
+		expect((await open("/compartilhadas/short")).status).toBe(401);
 		await env.DB.prepare("UPDATE integrations SET revoked = '2026-12-03' WHERE hash = ?").bind(hash).run();
 		expect((await call(`/analises/${analysis_id}`, "prof@icmc.usp.br")).status).toBe(401);
 	});

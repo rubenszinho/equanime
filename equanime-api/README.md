@@ -43,6 +43,9 @@ Run `npm run cf-typegen` after changing a binding (`worker-configuration.d.ts` i
 - Institutional systems (e.g. USP's board registry): `Bearer <integration key>` plus `X-Equanime-Person`,
   the institutional email of who asked. The analysis belongs to that email (seen in their account,
   charged like theirs); the email must be in the integration's `domains` and allowed to sign in.
+  The key sees only the analyses it created (`analyses.via`), never the person's own or their
+  chat documents. Each of its analyses gets `share_url`: a read-only link (`/compartilhada/<token>`
+  on the web, `GET /compartilhadas/<token>` here) that opens without an account until the analysis is purged.
   Keys live in D1 `integrations` (SHA-256 only). Create one:
   `KEY=eqk_$(openssl rand -hex 32)`; insert `hash = sha256(KEY)`, `name`, `domains` with
   `npx wrangler d1 execute DB --remote --command "INSERT INTO integrations …"`; save KEY in Infisical

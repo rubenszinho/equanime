@@ -147,7 +147,8 @@ export const AnalysisSchema = z
 		needs_retry: z.boolean().openapi({
 			description: "Verdadeiro quando algum currículo não pôde ser lido. Esses avaliadores ficam como ANÁLISE INCONCLUSIVA. Sugira ao usuário analisar de novo em alguns minutos (POST /analises/{analysis_id}/reprocessar) e diga o motivo de cada um (collection_message).",
 		}),
-		web_url: z.string().nullable().openapi({ description: "Página da análise na aplicação web, para o usuário acompanhar o resultado." }),
+		web_url: z.string().nullable().openapi({ description: "Página da análise na aplicação web, para o usuário acompanhar o resultado. Abre para quem entrar no Equânime com o e-mail dono da análise." }),
+		share_url: z.string().nullable().openapi({ description: "Link somente leitura da análise e do PDF, que abre sem entrar no Equânime. Preenchido nas análises criadas por integrações institucionais: guarde-o e mostre-o a quem pediu a análise. Quem tiver o link vê a análise; ele deixa de funcionar em expires_at." }),
 		report_url: z.string().nullable().openapi({
 			description: "Caminho do PDF quando o relatório já foi gerado. Faça GET nesse caminho para obter o arquivo.",
 		}),
@@ -168,6 +169,7 @@ export const AnalysisListSchema = z
 				work_title: z.string().nullable(),
 				summary: AnalysisSchema.shape.summary,
 				web_url: z.string().nullable(),
+				share_url: z.string().nullable(),
 				created_at: z.string(),
 				expires_at: z.string(),
 			}),

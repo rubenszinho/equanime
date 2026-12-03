@@ -1,0 +1,20 @@
+---
+export const prerender = false;
+
+import Layout from "../../layouts/Layout.astro";
+import AnalysisView from "../../components/AnalysisView";
+import { view } from "../../data/copy";
+import "../../styles/app.css";
+
+// A read-only analysis opened from a shared link (share_url): no account needed, no assistant.
+const { token } = Astro.params;
+if (!token || !/^[A-Za-z0-9_-]{32,64}$/.test(token)) return Astro.redirect("/");
+Astro.response.headers.set("referrer-policy", "no-referrer");
+Astro.response.headers.set("x-robots-tag", "noindex");
+---
+
+<Layout title={`${view.pageTitle} | Equânime`} assistant={false} intro={false}>
+	<section class="wrap page">
+		<AnalysisView client:load share={token} />
+	</section>
+</Layout>

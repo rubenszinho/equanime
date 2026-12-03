@@ -188,6 +188,12 @@ export const view = {
 		retry: "Analisar de novo",
 		retrying: "Reenviando",
 	},
+	shared: {
+		lead: "Você abriu esta análise por um link compartilhado.",
+		signIn: "Entre com seu e-mail USP para vê-la na sua conta.",
+		unread: "O site do CNPq não devolveu estes currículos. Eles aparecem como análise inconclusiva, nunca como sem conflito. Peça para analisar de novo no sistema que pediu a análise, ou entre no Equânime e analise de novo; não há custo.",
+		missing: "Este link não abre mais: a análise foi apagada ou o endereço está incompleto.",
+	},
 	failed: "A análise não foi concluída por um erro interno. Nenhuma ausência de conflito foi presumida.",
 	retry: "Tentar de novo",
 	expires: (date: string, days: number) => `Esta análise, os currículos lidos e o relatório serão apagados em ${date} (${days <= 1 ? "em menos de um dia" : `em ${days} dias`}).`,

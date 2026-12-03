@@ -21,7 +21,8 @@ function Expiry({ at, hasPdf }: { at: string; hasPdf: boolean }) {
 	);
 }
 
-export default function AnalysisView({ analysisId }: { analysisId: string }) {
+/** One analysis; with `share`, the read-only view of a shared link (no account, no rerun). */
+export default function AnalysisView({ analysisId, share }: { analysisId?: string; share?: string }) {
 	const [analysis, setAnalysis] = useState<AnalysisResponse | null>(null);
 	const [missing, setMissing] = useState(false);
 	const [retrying, setRetrying] = useState(false);
@@ -33,7 +34,7 @@ export default function AnalysisView({ analysisId }: { analysisId: string }) {
 		let delay = 2500;
 		let alive = true;
 		async function load() {
-			const reply = await api<AnalysisResponse>(`/analises/${analysisId}`);
+			const reply = await api<AnalysisResponse>(share ? `/compartilhadas/${share}` : `/analises/${analysisId}`);
 			if (!alive) return;
 			if (reply.ok) {
 				setAnalysis(reply.body);
@@ -55,11 +56,11 @@ export default function AnalysisView({ analysisId }: { analysisId: string }) {
 			alive = false;
 			window.clearTimeout(timer.current);
 		};
-	}, [analysisId, run]);
+	}, [analysisId, share, run]);
 
 	const restart = useCallback(() => setRun((value) => value + 1), []);
 
-	if (missing) return <p className="notice">{view.notFound} <a href="/analises/nova">{view.newAnalysis}</a></p>;
+	if (missing) return share ? <p className="notice">{view.shared.missing}</p> : <p className="notice">{view.notFound} <a href="/analises/nova">{view.newAnalysis}</a></p>;
 	if (!analysis) return <p className="notice" aria-busy="true">{view.loading}</p>;
 
 	const done = terminal.has(analysis.status);
@@ -76,6 +77,7 @@ export default function AnalysisView({ analysisId }: { analysisId: string }) {
 					{date(analysis.created_at)}
 				</p>
 				{analysis.expires_at ? <Expiry at={analysis.expires_at} hasPdf={Boolean(analysis.report_url)} /> : null}
+				{share ? <p className="soft small">{view.shared.lead} <a href={analysis.web_url ?? "/entrar"}>{view.shared.signIn}</a></p> : null}
 			</header>
 
 			<Progress status={analysis.status} message={analysis.message} />
@@ -84,7 +86,7 @@ export default function AnalysisView({ analysisId }: { analysisId: string }) {
 			{analysis.status === "failed" ? (
 				<section className="sheet panel">
 					<p>{view.failed}</p>
-					<Reprocess analysisId={analysisId} label={view.retry} onDone={restart} />
+					{share ? null : <Reprocess analysisId={analysis.analysis_id} label={view.retry} onDone={restart} />}
 				</section>
 			) : null}
 
@@ -98,7 +100,7 @@ export default function AnalysisView({ analysisId }: { analysisId: string }) {
 				</section>
 			) : null}
 
-			{done && analysis.needs_retry ? <Unread analysis={analysis} onDone={restart} /> : null}
+			{done && analysis.needs_retry ? <Unread analysis={analysis} onDone={share ? undefined : restart} /> : null}
 
 			{done && analysis.reviewers.length > 0 ? reviewersByRole.map(([role, group]) => group.length === 0 ? null : (
 				<section key={role} className="group">
@@ -224,13 +226,13 @@ function EvidenceItem({ item }: { item: Evidence }) {
 }
 
 // Who could not be read this time, with the reason, and one button to run the analysis again.
-function Unread({ analysis, onDone }: { analysis: AnalysisResponse; onDone(): void }) {
+function Unread({ analysis, onDone }: { analysis: AnalysisResponse; onDone?: () => void }) {
 	const people: Participant[] = [analysis.candidate, ...(analysis.advisor ? [analysis.advisor] : []), ...analysis.reviewers.map((item) => item.reviewer)]
 		.filter((person) => person.collection_status === "unavailable");
 	return (
 		<section className="sheet panel unread">
 			<h2>{view.unread.title}</h2>
-			<p className="soft">{view.unread.lead}</p>
+			<p className="soft">{onDone ? view.unread.lead : view.shared.unread}</p>
 			<ul>
 				{people.map((person) => (
 					<li key={person.lattes_url}>
@@ -239,7 +241,7 @@ function Unread({ analysis, onDone }: { analysis: AnalysisResponse; onDone(): vo
 					</li>
 				))}
 			</ul>
-			<Reprocess analysisId={analysis.analysis_id} label={view.unread.retry} onDone={onDone} />
+			{onDone ? <Reprocess analysisId={analysis.analysis_id} label={view.unread.retry} onDone={onDone} /> : null}
 		</section>
 	);
 }

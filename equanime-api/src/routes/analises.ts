@@ -1,7 +1,7 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { owns, type Actor } from "../auth";
 import { parseLattes, canonicalJson, deterministicId, sha256 } from "../normalize";
-import { countRecent, findByIdempotency, getAnalysis, insertAnalysis, insertParticipant, listByActor, resetAnalysis } from "../repository";
+import { countRecent, findByIdempotency, getAnalysis, getShared, insertAnalysis, insertParticipant, listByActor, resetAnalysis } from "../repository";
 import { runAnalysis } from "../pipeline";
 import { presentAnalysis } from "../present";
 import { AnalysisListSchema, AnalysisSchema, CreateAnalysisSchema, ErrorSchema, type CreateAnalysisInput } from "../schemas";
@@ -131,7 +131,7 @@ analysisRoutes.openapi(createRouteDef, async (c) => {
 
 	const payloadHash = await sha256(canonicalJson(body));
 	// Keys are per caller: two callers may pick the same key without seeing each other.
-	const idempotencyKey = c.req.header("idempotency-key") ? `${actor.id}:${c.req.header("idempotency-key")}` : null;
+	const idempotencyKey = c.req.header("idempotency-key") ? `${actor.via ? `${actor.via}|` : ""}${actor.id}:${c.req.header("idempotency-key")}` : null;
 	if (idempotencyKey) {
 		const existing = await findByIdempotency(c.env.DB, actor.id, idempotencyKey);
 		if (existing) {
@@ -166,6 +166,12 @@ analysisRoutes.openapi(createRouteDef, async (c) => {
 	return c.json(created, 202);
 });
 
+// 32 random bytes, base64url: the whole credential of a shared link.
+function shareToken(): string {
+	const bytes = crypto.getRandomValues(new Uint8Array(32));
+	return btoa(String.fromCharCode(...bytes)).replace(/[+]/g, "-").replace(/[/]/g, "_").replace(/=+$/, "");
+}
+
 async function register(env: CloudflareBindings, actor: Actor, id: string, idempotencyKey: string | null, payloadHash: string, body: CreateAnalysisInput): Promise<void> {
 	const now = new Date().toISOString();
 	const type = body.advisor ? "academic" : "selection";
@@ -174,6 +180,7 @@ async function register(env: CloudflareBindings, actor: Actor, id: string, idemp
 		message: "A análise foi registrada e aguarda processamento.", work_title: body.work_title ?? null, actor: actor.id,
 		assistant_summary: null, summary_json: null, limitations: [], report_key: null, workflow_instance_id: null,
 		error_message: null, timings: {}, created_at: now, updated_at: now, completed_at: null,
+		via: actor.via ?? null, share: actor.via ? shareToken() : null,
 	});
 	const rows = [
 		{ kind: "candidate" as const, role: null, person: body.candidate },
@@ -193,7 +200,8 @@ async function register(env: CloudflareBindings, actor: Actor, id: string, idemp
 
 analysisRoutes.openapi(listRouteDef, async (c) => {
 	const web = envString(c.env, "WEB_URL").replace(/\/$/, "");
-	const rows = await listByActor(c.env.DB, c.get("actor").id, 100);
+	const actor = c.get("actor");
+	const rows = await listByActor(c.env.DB, actor.id, 100, actor.via);
 	return c.json({
 		analyses: rows.map((row) => ({
 			analysis_id: row.id,
@@ -203,6 +211,7 @@ analysisRoutes.openapi(listRouteDef, async (c) => {
 			work_title: row.work_title,
 			summary: row.summary_json ? JSON.parse(row.summary_json) : null,
 			web_url: web ? `${web}/analises/${row.id}` : null,
+			share_url: web && row.share ? `${web}/compartilhada/${row.share}` : null,
 			created_at: row.created_at,
 			expires_at: expiresAt(c.env, row.created_at),
 		})),
@@ -213,7 +222,7 @@ analysisRoutes.openapi(getRouteDef, async (c) => {
 	const { analysis_id: id } = c.req.valid("param");
 	const row = await getAnalysis(c.env.DB, id);
 	// Someone else's analysis answers exactly like a missing one.
-	if (!row || !owns(c.get("actor"), row.actor)) return c.json(notFound, 404);
+	if (!row || !owns(c.get("actor"), row.actor, row.via)) return c.json(notFound, 404);
 	const analysis = await presentAnalysis(c.env, id);
 	if (!analysis) return c.json(notFound, 404);
 	return c.json(analysis, 200);
@@ -222,7 +231,7 @@ analysisRoutes.openapi(getRouteDef, async (c) => {
 analysisRoutes.openapi(reportRouteDef, async (c) => {
 	const { analysis_id: id } = c.req.valid("param");
 	const analysis = await getAnalysis(c.env.DB, id);
-	if (!analysis || !owns(c.get("actor"), analysis.actor)) return c.json(notFound, 404);
+	if (!analysis || !owns(c.get("actor"), analysis.actor, analysis.via)) return c.json(notFound, 404);
 	if (!analysis.report_key) return c.json({ status: "error" as const, error_type: "report_not_ready", message: "O relatório ainda não está disponível." }, 409);
 	const object = await c.env.EVIDENCE.get(analysis.report_key);
 	if (!object) return c.json({ status: "error" as const, error_type: "report_missing", message: "Falha na recuperação do PDF." }, 404);
@@ -239,7 +248,7 @@ analysisRoutes.openapi(reprocessRouteDef, async (c) => {
 	const { analysis_id: id } = c.req.valid("param");
 	const actor = c.get("actor");
 	const analysis = await getAnalysis(c.env.DB, id);
-	if (!analysis || !owns(actor, analysis.actor)) return c.json(notFound, 404);
+	if (!analysis || !owns(actor, analysis.actor, analysis.via)) return c.json(notFound, 404);
 	if (!["completed", "completed_with_warnings", "failed"].includes(analysis.status)) {
 		return c.json({ status: "error" as const, error_type: "analysis_running", message: "A análise ainda está em andamento." }, 409);
 	}
@@ -249,4 +258,24 @@ analysisRoutes.openapi(reprocessRouteDef, async (c) => {
 	const current = await presentAnalysis(c.env, id);
 	if (!current) return c.json(notFound, 404);
 	return c.json(current, 202);
+});
+
+// Read-only shared links (share_url): the token is the credential. Not in the OpenAPI spec: the
+// web app calls these for people who open the link without an account.
+analysisRoutes.get("/compartilhadas/:token", async (c) => {
+	const analysis = await getShared(c.env.DB, c.req.param("token"));
+	const presented = analysis ? await presentAnalysis(c.env, analysis.id) : null;
+	if (!presented) return c.json(notFound, 404);
+	return c.json({ ...presented, report_url: presented.report_url ? `/compartilhadas/${analysis!.share}/relatorio.pdf` : null }, 200);
+});
+
+analysisRoutes.get("/compartilhadas/:token/relatorio.pdf", async (c) => {
+	const analysis = await getShared(c.env.DB, c.req.param("token"));
+	if (!analysis) return c.json(notFound, 404);
+	if (!analysis.report_key) return c.json({ status: "error" as const, error_type: "report_not_ready", message: "O relatório ainda não está disponível." }, 409);
+	const object = await c.env.EVIDENCE.get(analysis.report_key);
+	if (!object) return c.json({ status: "error" as const, error_type: "report_missing", message: "Falha na recuperação do PDF." }, 404);
+	return new Response(object.body, {
+		headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="equanime-${analysis.id}.pdf"`, "cache-control": "private, no-store" },
+	});
 });

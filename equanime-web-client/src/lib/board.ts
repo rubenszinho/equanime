@@ -51,6 +51,8 @@ export type AnalysisResponse = {
 	/** Some CV could not be read this time; running the analysis again usually reads it. */
 	needs_retry: boolean;
 	report_url: string | null;
+	web_url?: string | null;
+	share_url?: string | null;
 	created_at: string;
 	/** When the API deletes it (created_at + its retention). */
 	expires_at?: string;

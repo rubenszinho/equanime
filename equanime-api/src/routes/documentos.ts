@@ -59,6 +59,16 @@ const fileRouteDef = createRoute({
 
 export const documentRoutes = new OpenAPIHono<AppEnv>();
 
+// Documents are the chat's; an integration key never reads or adds to a person's documents.
+documentRoutes.use("/documentos/*", async (c, next) => {
+	if (c.get("actor")?.via) return c.json({ status: "error" as const, error_type: "not_found", message: "Documento não encontrado." }, 404);
+	await next();
+});
+documentRoutes.use("/documentos", async (c, next) => {
+	if (c.get("actor")?.via) return c.json({ status: "error" as const, error_type: "forbidden", message: "Integrações não enviam documentos." }, 403);
+	await next();
+});
+
 documentRoutes.openapi(uploadRouteDef, async (c) => {
 	const form = await c.req.parseBody();
 	const file = form.file;

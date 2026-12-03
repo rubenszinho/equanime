@@ -59,6 +59,7 @@ export async function presentAnalysis(env: CloudflareBindings, id: string) {
 		limitations: analysis.limitations,
 		needs_retry: terminal && participants.some((item) => collectionStatus(item.collection_status) === "unavailable"),
 		web_url: web ? `${web}/analises/${analysis.id}` : null,
+		share_url: web && analysis.share ? `${web}/compartilhada/${analysis.share}` : null,
 		report_url: analysis.report_key ? `/analises/${analysis.id}/relatorio.pdf` : null,
 		created_at: analysis.created_at,
 		updated_at: analysis.updated_at,

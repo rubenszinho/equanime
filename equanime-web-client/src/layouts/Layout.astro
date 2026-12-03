@@ -16,9 +16,11 @@ interface Props {
 	analysisId?: string;
 	/** The chat needs an account; the sign-in page leaves it out. */
 	assistant?: boolean;
+	/** The first-visit video; off where people arrive from another system (shared links). */
+	intro?: boolean;
 }
 
-const { title, description = site.description, analysisId, assistant = true } = Astro.props;
+const { title, description = site.description, analysisId, assistant = true, intro = true } = Astro.props;
 // Private pages know the account already (middleware); static pages ask in the browser.
 const account = Astro.isPrerendered ? undefined : Astro.locals.account ?? undefined;
 const path = Astro.url.pathname.replace(/\/$/, "") || "/";
@@ -70,7 +72,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? Astro.url);
 			<slot />
 		</main>
 		{assistant ? <Assistant client:only="react" analysisId={analysisId} /> : null}
-		<Intro />
+		{intro ? <Intro /> : null}
 		<Toasts client:idle />
 		<footer class="wrap foot">
 			<span>{site.name}: apoio à decisão para bancas.</span>

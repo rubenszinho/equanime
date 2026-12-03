@@ -11,6 +11,8 @@
 Personal data: names and Lattes URLs given by the user, and the public CV content.
 Each analysis and document belongs to the caller that created it (`actor`: the account's email,
 `rubry:<code>`/`openwebui:<email>` through the agent, `service:openwebui` for every OpenWebUI user, or the
-institutional email an integration names in `X-Equanime-Person`). D1 `integrations` keeps only the SHA-256 of each integration key.
+institutional email an integration names in `X-Equanime-Person`). D1 `integrations` keeps only the SHA-256 of each integration key;
+`analyses.via` names the integration that created one (it sees only those), and `analyses.share` is the
+token of its read-only link (`share_url`, no account needed), deleted with the analysis.
 Analyses made before accounts (owned by the Access email) belong to whoever registers that email. Logs carry a 12-character hash of the actor.
 The landing page's "Dados e limites" section states this; change it with the code.

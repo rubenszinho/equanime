@@ -5,7 +5,8 @@ import { sha256 } from "./normalize";
 import { envString } from "./settings";
 
 // `user` is set when the caller is signed in through the web app (its account).
-export type Actor = { id: string; kind: "user" | "service" | "development"; user?: User };
+// `via` is set when an institutional integration acts for the person (integrations.name).
+export type Actor = { id: string; kind: "user" | "service" | "development"; user?: User; via?: string };
 
 function safeEqual(left: string, right: string): boolean {
 	const a = new TextEncoder().encode(left);
@@ -17,6 +18,8 @@ function safeEqual(left: string, right: string): boolean {
 }
 
 const OPEN = new Set(["/health", "/ready", "/openapi.json"]);
+// Read-only links to one analysis: the random token in the path is the credential.
+const SHARED = /^\/compartilhadas\/[A-Za-z0-9_-]{32,64}(\/relatorio\.pdf)?$/;
 // Signing in and up: only the web app calls it, with its key and no session yet.
 const SIGN_IN = "/conta/acesso";
 // An account whose email isn't confirmed yet can only see itself and confirm it.
@@ -24,7 +27,7 @@ const UNCONFIRMED = new Set(["/conta", SIGN_IN]);
 
 export const authenticate: MiddlewareHandler<{ Bindings: CloudflareBindings; Variables: { actor: Actor } }> = async (c, next) => {
 	// The spec is public so OpenWebUI can import it before it holds a key.
-	if (OPEN.has(c.req.path)) {
+	if (OPEN.has(c.req.path) || SHARED.test(c.req.path)) {
 		await next();
 		return;
 	}
@@ -82,16 +85,18 @@ const EMAIL = /^[^@ ]+@[^@ ]+[.][^@ ]+$/;
 // Another system (a university's board registry) acting for one of its users. The analysis
 // belongs to that email, so it shows up in the person's account and is paid like theirs.
 async function fromIntegration(env: CloudflareBindings, bearer: string, person: string | undefined): Promise<Actor | null> {
-	const row = await env.DB.prepare("SELECT domains FROM integrations WHERE hash = ? AND revoked IS NULL")
+	const row = await env.DB.prepare("SELECT name, domains FROM integrations WHERE hash = ? AND revoked IS NULL")
 		.bind(await tokenHash(bearer))
-		.first<{ domains: string }>();
+		.first<{ name: string; domains: string }>();
 	if (!row) return null;
 	const email = person?.trim().toLowerCase() ?? "";
 	if (!EMAIL.test(email) || !emailIn(row.domains, email) || !mayEnter(env, email)) return null;
-	return { id: email, kind: "user" };
+	return { id: email, kind: "user", via: row.name };
 }
 
-// Analyses and documents belong to whoever created them.
-export function owns(actor: Actor, owner: string): boolean {
-	return actor.kind === "development" || actor.id === owner;
+// Analyses and documents belong to whoever created them. An integration sees only what it created
+// for that person, not what the person made in the web app or the assistant.
+export function owns(actor: Actor, owner: string, via?: string | null): boolean {
+	if (actor.kind === "development") return true;
+	return actor.id === owner && (!actor.via || actor.via === via);
 }

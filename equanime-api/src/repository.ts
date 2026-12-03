@@ -19,6 +19,8 @@ type AnalysisRecord = {
 	created_at: string;
 	updated_at: string;
 	completed_at: string | null;
+	via?: string | null;
+	share?: string | null;
 };
 
 function mapAnalysis(row: AnalysisRecord): AnalysisRow {
@@ -55,15 +57,21 @@ export async function findByIdempotency(db: D1Database, actor: string, key: stri
 	return row ? mapAnalysis(row) : null;
 }
 
+export async function getShared(db: D1Database, token: string): Promise<AnalysisRow | null> {
+	const row = await db.prepare("SELECT * FROM analyses WHERE share = ?").bind(token).first<AnalysisRecord>();
+	return row ? mapAnalysis(row) : null;
+}
+
 export async function getAnalysis(db: D1Database, id: string): Promise<AnalysisRow | null> {
 	const row = await db.prepare("SELECT * FROM analyses WHERE id = ?").bind(id).first<AnalysisRecord>();
 	return row ? mapAnalysis(row) : null;
 }
 
-export async function listByActor(db: D1Database, actor: string, limit: number): Promise<Array<AnalysisRecord & { candidate_name: string | null }>> {
+/** The actor's analyses; with `via`, only those that integration created. */
+export async function listByActor(db: D1Database, actor: string, limit: number, via?: string): Promise<Array<AnalysisRecord & { candidate_name: string | null }>> {
 	const { results } = await db
-		.prepare("SELECT a.*, (SELECT requested_name FROM participants p WHERE p.analysis_id = a.id AND p.kind = 'candidate') AS candidate_name FROM analyses a WHERE a.actor = ? ORDER BY a.created_at DESC LIMIT ?")
-		.bind(actor, limit)
+		.prepare(`SELECT a.*, (SELECT requested_name FROM participants p WHERE p.analysis_id = a.id AND p.kind = 'candidate') AS candidate_name FROM analyses a WHERE a.actor = ?${via ? " AND a.via = ?" : ""} ORDER BY a.created_at DESC LIMIT ?`)
+		.bind(...(via ? [actor, via, limit] : [actor, limit]))
 		.all<AnalysisRecord & { candidate_name: string | null }>();
 	return results;
 }
@@ -77,11 +85,11 @@ export async function insertAnalysis(db: D1Database, row: AnalysisRow): Promise<
 	await db.prepare(`INSERT INTO analyses (
 		id, idempotency_key, payload_hash, type, status, message, work_title, actor, assistant_summary,
 		summary_json, limitations_json, report_key, workflow_instance_id, error_message, timings_json,
-		created_at, updated_at, completed_at
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(
+		created_at, updated_at, completed_at, via, share
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(
 		row.id, row.idempotency_key, row.payload_hash, row.type, row.status, row.message, row.work_title, row.actor,
 		row.assistant_summary, row.summary_json, JSON.stringify(row.limitations), row.report_key, row.workflow_instance_id,
-		row.error_message, JSON.stringify(row.timings), row.created_at, row.updated_at, row.completed_at,
+		row.error_message, JSON.stringify(row.timings), row.created_at, row.updated_at, row.completed_at, row.via ?? null, row.share ?? null,
 	).run();
 	await addEvent(db, row.id, row.status, row.message, row.created_at);
 }

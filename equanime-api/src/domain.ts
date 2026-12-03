@@ -163,4 +163,6 @@ export type AnalysisRow = {
 	created_at: string;
 	updated_at: string;
 	completed_at: string | null;
+	via?: string | null;
+	share?: string | null;
 };
